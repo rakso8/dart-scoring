@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Darts: three design directions</title>
+<style>
+/* ---------- Comparison page (not part of the app) ---------- */
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:15px/1.45 system-ui,"Segoe UI",sans-serif;background:#d9d8d4;color:#222126;padding:24px 24px 64px;-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;margin-bottom:20px}
+.top h1{font-size:22px;letter-spacing:-.015em;line-height:1.2}
+.top p{flex-basis:100%;color:#55535b;max-width:75ch}
+.pick{display:flex;background:#c5c4bf;border-radius:10px;padding:3px}
+.pick button{padding:8px 14px;border-radius:8px}
+.pick button[aria-pressed=true]{background:#fff;font-weight:600}
+.reset{padding:8px 14px;border-radius:10px;background:#fff}
+.compare{display:grid;grid-template-columns:repeat(3,max-content);gap:24px;justify-content:center}
+.dir h2{font-size:19px;letter-spacing:-.01em}
+.dir p{color:#55535b;max-width:36ch;min-height:4.5em;margin:2px 0 12px}
+.phone{zoom:var(--z,1);width:406px;height:860px;padding:8px;border-radius:56px;background:#111}
+.dir{width:calc(406px*var(--z,1))}
+body.large .compare{justify-content:start;overflow-x:auto;padding-bottom:12px}
+@media(max-width:900px){body{padding:16px 12px 40px}.compare{gap:10px}body:not(.large) .dir p{font-size:13px;min-height:6.5em}body:not(.large) .dir h2{font-size:16px}.pick button{padding:8px 10px}}
+
+/* ---------- Shared app structure ---------- */
+.scr{width:390px;height:844px;border-radius:48px;overflow:hidden;position:relative;display:flex;flex-direction:column;padding:50px 16px 28px;background:var(--bg);color:var(--ink);font:16px/1.35 system-ui,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;user-select:none;-webkit-user-select:none}
+.scr svg{display:block}
+.scr button:active{transform:scale(.97);transition:transform 90ms ease-out}
+.scr :focus-visible,.top :focus-visible{outline:2px solid var(--hot,#222);outline-offset:2px}
+.head{display:flex;justify-content:space-between;align-items:center;height:36px;font-size:14px;color:var(--dim);flex:none}
+.board{width:358px;height:358px;flex:none;touch-action:none;cursor:crosshair;overflow:visible;position:relative;z-index:2}
+.board text{font:600 19px system-ui,"Segoe UI",sans-serif;text-anchor:middle;dominant-baseline:central;fill:var(--num)}
+.slots{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.slot{height:44px;display:grid;place-items:center;font-size:20px;font-weight:600}
+.slot.empty{color:var(--dim)}
+.info{display:flex;justify-content:space-between;align-items:center;min-height:44px;gap:12px;font-size:16px}
+.info b{font-weight:650}
+.next{height:44px;padding:0 16px;font-weight:600;position:relative;overflow:hidden;flex:none}
+.next i{position:absolute;left:0;bottom:0;height:4px;width:100%;background:currentColor;transform-origin:left;animation:run 2s linear forwards}
+@keyframes run{to{transform:scaleX(0)}}
+.acts{margin-top:auto;display:flex;gap:8px;flex:none}
+.acts button{flex:1;height:48px;font-size:15px;font-weight:550}
+.pad{height:358px;display:grid;grid-template-columns:repeat(5,1fr);gap:6px;flex:none}
+.pad button{font-size:18px;font-weight:600;background:var(--panel);border-radius:var(--r)}
+.pad .w{grid-column:span 2;font-size:16px}.pad .t{grid-column:span 3}
+.pad button[aria-pressed=true]{background:var(--hot);color:var(--onhot)}
+.p{text-align:left;display:block}
+.p.off{opacity:.62}
+.name{display:flex;align-items:center;gap:8px;min-height:20px}
+.form{display:flex;flex-direction:column;gap:18px;margin-top:22px}
+.f>span{display:block;font-size:14px;color:var(--dim);margin-bottom:6px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px}
+.seg button{height:46px;font-weight:600;border-radius:var(--r)}
+.row{display:flex;justify-content:space-between;align-items:center;height:48px;border-bottom:1px solid var(--line)}
+.row em{font-style:normal;color:var(--dim)}
+.step{display:flex;align-items:center;gap:8px}.step button{width:46px;height:46px;font-size:22px;background:var(--panel);border-radius:var(--r)}.step output{width:36px;text-align:center;font-size:20px;font-weight:650}
+.go{height:56px;font-size:18px;font-weight:650;background:var(--hot);color:var(--onhot);border-radius:var(--r);width:100%}
+.stats{width:100%;border-collapse:collapse;font-size:15px}
+.stats td,.stats th{padding:5px 0;border-bottom:1px solid var(--line);text-align:right;font-weight:550}
+.stats td:first-child{text-align:left;color:var(--dim);font-weight:400}
+.res .board{width:270px;height:270px;margin:4px auto;cursor:default;touch-action:auto}
+.seg button{background:var(--panel)}
+.seg button[aria-pressed=true]{background:var(--hot);color:var(--onhot)}
+
+/* ---------- A: Handheld. One hue, four tones, LCD dots ---------- */
+.A{--bg:#1d2622;--panel:#2a3630;--line:#3a4940;--dim:#9db09f;--ink:#dbe6cf;--hot:#dbe6cf;--onhot:#1d2622;--num:#9db09f;--r:3px}
+.A .hud{display:grid;grid-template-columns:1fr 104px;gap:12px;height:142px;align-items:start;padding-top:8px}
+.A .others{display:grid;gap:12px}
+.A .slot{background:var(--panel);border-radius:3px}
+.A .slot.empty{background:none;box-shadow:inset 0 0 0 2px var(--panel)}
+.A .acts button,.A .next{background:var(--panel);border-radius:3px}
+.A .acts button[aria-pressed=true]{background:#50645a}
+
+/* ---------- B: Vector. Lines only, no fills ---------- */
+.B{--bg:#0d1020;--panel:transparent;--line:#343a5c;--dim:#a0a7cb;--ink:#eef0fb;--hot:#ffb85c;--onhot:#0d1020;--num:#a0a7cb;--r:0px}
+.B .hud{display:flex;justify-content:space-between;align-items:flex-end;height:112px;padding-bottom:12px}
+.B .slots{gap:16px;margin-top:4px}
+.B .slot{border-bottom:2px solid var(--ink)}
+.B .slot.empty{border-color:var(--line)}
+.B .acts{gap:0;border-top:1px solid var(--line)}
+.B .acts button{color:var(--dim)}
+.B .acts button[aria-pressed=true]{color:var(--ink);box-shadow:inset 0 2px var(--hot)}
+.B .next{border:1.5px solid var(--hot);color:var(--hot)}
+.B .pad button,.B .step button{border:1px solid var(--line)}
+.B .seg{gap:0}.B .seg button{border-bottom:2px solid var(--line);color:var(--dim)}
+.B .seg button[aria-pressed=true]{background:none;color:var(--hot);border-color:var(--hot)}
+.B .go{background:none;border:2px solid var(--hot);color:var(--hot)}
+
+/* ---------- C: Versus. Flat colour, score as an energy bar ---------- */
+.C{--bg:#2b2233;--panel:#40344a;--line:#55465f;--dim:#c0aec4;--ink:#f7e9cd;--hot:#efb94f;--onhot:#2b2233;--num:#f7e9cd;--r:4px}
+.C .hud{display:grid;grid-template-columns:1fr 1fr;gap:14px;height:144px;padding-top:4px;align-content:start;align-items:start}
+.C .p:nth-child(2n){text-align:right}
+.C .p:nth-child(2n) .name,.C .p:nth-child(2n) .n{justify-content:flex-end}
+.C .n{display:flex;margin-top:10px}
+.C .bar{height:18px;background:var(--panel);margin-top:6px;display:flex;padding:3px}
+.C .bar i{background:var(--c);display:block;transition:width .35s cubic-bezier(.22,1,.36,1)}
+.C .p:nth-child(odd) .bar{justify-content:flex-end}
+.C .many .p .bar{justify-content:flex-start}
+.C .stack{display:grid;gap:4px}
+.C .stack .p,.C .stack .p:nth-child(2n){display:grid;grid-template-columns:1fr auto;column-gap:8px;text-align:left;min-height:44px;align-content:center}
+.C .stack .p .name{justify-content:flex-start}
+.C .stack .bar{grid-column:1/3;grid-row:2;height:10px;padding:2px;margin-top:4px}
+.C .stack .n{margin:0;grid-row:1;grid-column:2}
+.C .box{border:3px solid var(--ink);padding:8px 10px 4px;border-radius:4px;margin-top:4px}
+.C .slot{height:36px;background:var(--panel)}
+.C .slot.empty{background:none;box-shadow:inset 0 0 0 2px var(--panel)}
+.C .acts button{background:var(--panel);border-radius:4px}
+.C .acts button[aria-pressed=true]{box-shadow:inset 0 -4px var(--hot)}
+.C .next{background:var(--hot);color:var(--onhot);border-radius:4px}
+@media(prefers-reduced-motion:reduce){.C .bar i{transition:none}.scr button:active{transform:none;opacity:.7}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Darts: three directions</h1>
+  <div class="pick" id="pick"></div>
+  <button class="reset" id="size">Full size</button>
+  <button class="reset" id="reset">Reset</button>
+  <p>Press and drag on any board, then release to throw. All three phones play the same dart, so you can compare them directly. Drag outside the board to cancel. Prefer not to use the board? Tap Numbers in the bottom menu and enter each dart there. Sample players and scores.</p>
+</header>
+<main class="compare" id="cmp"></main>
+
+<script>
+/* ---------- Lettering drawn in code, so nothing is downloaded ---------- */
+const F57={0:'0E11131519110E',1:'040C040404040E',2:'0E11010204081F',3:'1F02040201110E',4:'02060A121F0202',5:'1F101E0101110E',6:'0608101E11110E',7:'1F010204080808',8:'0E11110E11110E',9:'0E11110F01020C',
+A:'0E11111F111111',B:'1E11111E11111E',C:'0E11101010110E',D:'1C12111111121C',E:'1F10101E10101F',F:'1F10101E101010',G:'0E11101711110F',H:'1111111F111111',I:'0E04040404040E',J:'0702020202120C',K:'11121418141211',L:'1010101010101F',M:'111B1515111111',N:'11111915131111',O:'0E11111111110E',P:'1E11111E101010',Q:'0E11111115120D',R:'1E11111E141211',S:'0F10100E01011E',T:'1F040404040404',U:'1111111111110E',V:'11111111110A04',W:'1111111515150A',X:'11110A040A1111',Y:'1111110A040404',Z:'1F01020408101F','-':'0000001F000000',' ':'00000000000000'};
+const F35={0:'75557',1:'26222',2:'71747',3:'71717',4:'55711',5:'74717',6:'74757',7:'71111',8:'75757',9:'75717'};
+const VEC={0:'M0 0H4V6H0Z',1:'M2 0V6',2:'M0 0H4V3H0V6H4',3:'M0 0H4V6H0M0 3H4',4:'M0 0V3H4M4 0V6',5:'M4 0H0V3H4V6H0',6:'M4 0H0V6H4V3H0',7:'M0 0H4V6',8:'M0 0H4V6H0ZM0 3H4',9:'M4 3H0V0H4V6'};
+function dots(t,cell,gap){let p='',x=0;for(const c of t.toUpperCase()){const g=F57[c]||F57[' '];for(let r=0;r<7;r++){const b=parseInt(g.substr(r*2,2),16);for(let k=0;k<5;k++)if(b>>(4-k)&1)p+=`M${x+k} ${r}h${1-gap}v${1-gap}h-${1-gap}z`}x+=6}
+ return svgT(t,x-1,7,cell,`<path fill="currentColor" d="${p}"/>`)}
+function chunky(t,cell){let p='',x=0;for(const c of t){[...F35[c]].forEach((h,r)=>{for(let k=0;k<3;k++)if(+h>>(2-k)&1)p+=`M${x+k} ${r}h1v1h-1z`});x+=4}return svgT(t,x-1,5,cell,`<path fill="currentColor" shape-rendering="crispEdges" d="${p}"/>`)}
+function vector(t,cell,w){let p='';[...t].forEach((c,i)=>p+=`<path transform="translate(${i*5.6+.4} .4)" d="${VEC[c]}"/>`);return svgT(t,t.length*5.6-.8,6.8,cell,`<g fill="none" stroke="currentColor" stroke-width="${w/cell}" stroke-linejoin="round" stroke-linecap="round">${p}</g>`)}
+const svgT=(t,w,h,c,s)=>`<svg role="img" aria-label="${t}" width="${w*c}" height="${h*c}" viewBox="0 0 ${w} ${h}">${s}</svg>`;
+const title=(d,t,c=3)=>d=='B'?`<span style="font-size:${c*8}px;line-height:1.1;font-weight:350;letter-spacing:-.01em">${t}</span>`:dots(t,c,d=='A'?.14:0);
+
+/* ---------- Board geometry in mm from the centre ---------- */
+const SEQ=[20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5],R=[6.35,15.9,99,107,162,170];
+const pt=(r,a)=>{a=a*Math.PI/180;return[r*Math.sin(a),-r*Math.cos(a)]};
+function score(x,y){const r=Math.hypot(x,y);if(r<=R[0])return{n:25,m:2};if(r<=R[1])return{n:25,m:1};if(r>R[5])return{n:0,m:0};
+ const n=SEQ[Math.floor(((Math.atan2(x,-y)*180/Math.PI+369)%360)/18)];return{n,m:r>R[4]?2:r>R[2]&&r<=R[3]?3:1}}
+const lab=t=>t.m==0?'Miss':t.n==25?(t.m==2?'Bull':'25'):['','S','D','T'][t.m]+t.n;
+const arc=(r0,r1,i)=>{const a=i*18-9,b=a+18,[x,y]=pt(r1,a),[u,v]=pt(r1,b),[s,t]=pt(r0,b),[q,w]=pt(r0,a);return`M${x} ${y}A${r1} ${r1} 0 0 1 ${u} ${v}L${s} ${t}A${r0} ${r0} 0 0 0 ${q} ${w}Z`};
+function face(d){let s='';
+ if(d=='B'){
+  const ring=(r,c,w)=>`<circle r="${r}" stroke="${c}" stroke-width="${w}"/>`;
+  s='<circle r="225" fill="#0d1020" stroke="#343a5c"/><g fill="none">';
+  for(let i=0;i<20;i++){const[a,b]=pt(R[1],i*18-9),[c,e]=pt(R[5],i*18-9);s+=`<path d="M${a} ${b}L${c} ${e}" stroke="#6972a8" stroke-width="1.1"/>`;
+   s+=`<path d="${arc(R[2],R[3],i)}${arc(R[4],R[5],i)}" stroke="${i%2?'#6ed3e6':'#ff8577'}" stroke-width="1.7"/>`}
+  s+=ring(R[1],'#6ed3e6',1.8)+ring(R[0],'#ff8577',2)+'</g>';
+ }else{
+  const c=d=='A'?{bg:'#151c19',s:['#26312b','#50645a'],r:['#9db09f','#74897b'],ob:'#74897b',b:'#dbe6cf'}:{bg:'#211a28',s:['#4a3c55','#f0dcb6'],r:['#d8563f','#3a9b8c'],ob:'#3a9b8c',b:'#d8563f'};
+  s=`<circle r="225" fill="${c.bg}"/>`;
+  for(let i=0;i<20;i++)s+=`<path fill="${c.s[i%2]}" d="${arc(R[1],R[2],i)}${arc(R[3],R[4],i)}"/><path fill="${c.r[i%2]}" d="${arc(R[2],R[3],i)}${arc(R[4],R[5],i)}"/>`;
+  s+=`<circle r="${R[1]}" fill="${c.ob}"/><circle r="${R[0]}" fill="${c.b}"/>`;
+ }
+ SEQ.forEach((n,i)=>{const[x,y]=pt(196,i*18);s+=`<text x="${x}" y="${y}">${n}</text>`});return s}
+function mark(d,t,kind){if(t.x==null)return'';const{x,y}=t,g=kind=='ghost',n=kind=='new';
+ if(d=='A'){const h=n?6.5:g?5:3.4;return g?`<path d="M${x} ${y-7}L${x+7} ${y}L${x} ${y+7}L${x-7} ${y}Z" fill="#151c19" stroke="#dbe6cf" stroke-width="2"/>`:`<rect x="${x-h}" y="${y-h}" width="${h*2}" height="${h*2}" fill="${n?'#fff':'#dbe6cf'}" stroke="#151c19" stroke-width="${n?3:1.6}" opacity="${n?1:.8}"/>`}
+ if(d=='B')return n?`<path d="M${x-8} ${y-8}L${x+8} ${y+8}M${x+8} ${y-8}L${x-8} ${y+8}" stroke="#0d1020" stroke-width="7"/><path d="M${x-8} ${y-8}L${x+8} ${y+8}M${x+8} ${y-8}L${x-8} ${y+8}" stroke="#ffb85c" stroke-width="3.2"/>`:g?`<circle cx="${x}" cy="${y}" r="6.5" fill="none" stroke="#c9a2ff" stroke-width="2.6"/>`:`<circle cx="${x}" cy="${y}" r="3.4" fill="#eef0fb" opacity=".75"/>`;
+ const h=n?7:g?6:4;return`<rect x="${x-h}" y="${y-h}" width="${h*2}" height="${h*2}" fill="${n?'#efb94f':g?'#a9d8ff':'#fff'}" stroke="#211a28" stroke-width="${n?3.2:2}"/>`}
+
+/* ---------- Sample matches and a small demo of the rules ---------- */
+let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+function at(l){if(l=='Miss')return{n:0,m:0,...xy(182,(rnd()-.5)*24)};const m={S:1,D:2,T:3}[l[0]],n=+l.slice(1),r=m==3?103:m==2?166:112+rnd()*42;return{n,m,...xy(r+(rnd()-.5)*5,SEQ.indexOf(n)*18+(rnd()-.5)*13)}}
+const xy=(r,a)=>{const[x,y]=pt(r,a);return{x,y}};
+const V=s=>s.split('/').map(v=>v.trim()?v.trim().split(' ').map(at):[]);
+let M,S,hist,timer;
+const ghostV=()=>V('S20 S20 S20/S20 S5 S20/T20 S20 S5/S20 S1 S20/T20 S20 S20/S20 S5 S1/S20 S20 S20/S20 S20 S4/Miss S20 D10');
+function init(){clearTimeout(timer);seed=7;hist=[];
+ M={versus:{pl:[{name:'Alex',v:V('S20 S5 T20/S20 S20 S1/T20 S5 S20/T20 S20 S20/S20 S20 S20/T20')},{name:'Sam',v:V('S19 S19 S7/T19 S3 S19/S19 S7 S19/S19 T19 S19/S3 S19 S19')}],cur:0,ph:'throw'},
+ four:{pl:[{name:'Alex',v:V('S20 S5 T20/S20 S20 S1/T20')},{name:'Sam',v:V('S19 S19 S7/T19 S3 S19')},{name:'Robin',v:V('S20 S20 S20/S5 S20 S1')},{name:'Kim',v:V('S20 S1 S5/S18 S20 S20')}],cur:0,ph:'throw'},
+ solo:{pl:[{name:'Alex',v:V('T20 S5 S20/S20 S20 S20/S5 S20 S20/S20 T20 S1/T20')}],cur:0,ph:'throw',ghost:ghostV()}};
+ S={scr:S?.scr||'versus',quick:false,hits:true,ghost:true,mult:1,view:null,mode:'Versus',game:'501',out:'Double out',legs:3,gset:false,filter:'Alex'}}
+function calc(v){let rem=501,start=501,bust=false;for(const a of v){start=rem;let r=rem;bust=false;for(const t of a){r-=t.n*t.m;if(r<0||r==1||r==0&&t.m!=2){bust=true;break}}if(!bust)rem=r}return{rem,start,bust}}
+const DB=[20,16,18,12,10,8,14,6,4,2,19,17,15,13,11,9,7,5,3,1,25];
+function route(r,left){for(let k=1;k<=left;k++){const q=find(r,k);if(q)return q}return null}
+function find(r,k){if(k==1)return r%2==0&&r<=40||r==50?[r==50?'Bull':'D'+r/2]:null;
+ if(k==2){for(const e of DB){const x=r-e*2,f=e==25?'Bull':'D'+e;if(x<1)continue;if(x<=20)return['S'+x,f];if(x==25)return['25',f];if(x%3==0&&x<=60)return['T'+x/3,f]}return null}
+ for(let n=20;n>9;n--){if(r-n*3>1){const q=find(r-n*3,2);if(q)return['T'+n,...q]}}return null}
+const cur=()=>M[S.scr],vis=m=>m.pl[m.cur].v.at(-1);
+function dart(t){const m=cur();if(!m||m.ph!='throw')return;hist.push([S.scr,structuredClone(m)]);vis(m).push(t);S.view=null;const c=calc(m.pl[m.cur].v);
+ if(c.rem==0)m.ph='won';else if(c.bust||vis(m).length==3){m.ph='wait';m.t=Date.now();timer=setTimeout(next,2000)}draw()}
+function next(){clearTimeout(timer);const m=Object.values(M).find(m=>m.ph=='wait');if(!m)return;m.cur=(m.cur+1)%m.pl.length;m.pl[m.cur].v.push([]);m.ph='throw';draw()}
+function undo(){const h=hist.pop();if(!h)return;clearTimeout(timer);M[h[0]]=h[1];S.scr=h[0];draw()}
+function ghostNow(m){const v=m.pl[0].v,i=v.length-1,g=m.ghost.slice(0,i);const k=m.ph=='wait'?3:v[i].length;if(m.ghost[i])g.push(m.ghost[i].slice(0,k));return g}
+
+/* ---------- App screens ---------- */
+const btn=(a,t,o={})=>`<button data-a="${a}" ${o.p==null?'':`aria-pressed="${!!o.p}"`} class="${o.c||''}" ${o.l?`aria-label="${o.l}"`:''}>${t}</button>`;
+function boardSvg(d,marks,play){return`<svg class="board" ${play?`data-board="${d}"`:''} viewBox="-228 -228 456 456" role="img" aria-label="Dartboard"><g id="${play?'bd':'rs'}${d}">${face(d)}${marks}</g>${play?'<g class="loupe"></g>':''}</svg>`}
+function play(d){const m=cur(),solo=S.scr=='solo',P=m.pl[m.cur],c=calc(P.v),v=vis(m),g=solo?ghostNow(m):null,gr=g&&calc(g).rem;
+ // remaining during the visit; a bust shows the restored score
+ const list=m.pl.map((p,i)=>({name:p.name,rem:calc(p.v).rem,on:i==m.cur,i,c:['#e4745d','#6fc3b4','#efb94f','#b79be0'][i]}));
+ if(solo&&S.ghost)list.push({name:'Ghost',rem:gr,ghost:true,c:'#a9d8ff'});
+ const diff=solo?gr-c.rem:0,cmp=solo?(diff==0?'Level with your record':`${Math.abs(diff)} points ${diff>0?'ahead':'behind'}`):'';
+ const big={A:t=>dots(t,13,.14),B:t=>vector(t,11,3),C:t=>chunky(t,15)},small={A:t=>dots(t,4,.14),B:t=>vector(t,5.5,2),C:t=>chunky(t,m.pl.length>2?4:8)};
+ const nm=p=>`<span class="name">${d=='B'?`<span style="font-size:15px;color:${p.on?'var(--hot)':'var(--dim)'}">${p.name}</span>`:dots(p.name,2,d=='A'?.12:0)}</span>`;
+ const one=(p,b)=>`<button class="p ${p.on||d=='C'?'':'off'}" ${p.ghost?'':`data-a="view:${p.i}"`} aria-label="${p.name}, ${p.rem} left" style="--c:${p.c}">${nm(p)}${d=='C'?`<div class="bar"><i style="width:${p.rem/501*100}%"></i></div>`:''}<div class="n" style="${d=='C'?(p.on?'':'opacity:.6'):'margin-top:'+(d=='A'?10:8)+'px'}">${(b?big:small)[d](String(p.rem))}</div></button>`;
+ let hud;if(d=='A')hud=`<div class="hud">${one(list.find(p=>p.on),1)}<div class="others">${list.filter(p=>!p.on).map(p=>one(p,0)).join('')}${solo?`<div style="font-size:14px;color:var(--dim)">Record<br><b style="color:var(--ink)">27 darts</b></div>`:''}</div></div>`;
+ else if(m.pl.length>2){const k=list.length,o=[...list.keys()].slice(1).map(i=>list[(m.cur+i)%k]);hud=`<div class="hud many">${one(list[m.cur],1)}<div class="stack">${o.map(p=>one(p,0)).join('')}</div></div>`}
+ else hud=`<div class="hud">${list.map(p=>one(p,p.on)).join('')}</div>`;
+ const slots=`<div class="slots">${[0,1,2].map(i=>`<div class="slot ${v[i]?'':'empty'}">${v[i]?lab(v[i]):''}</div>`).join('')}</div>`;
+ const left=3-v.length,rt=m.ph=='throw'?route(c.rem,left):null;
+ const say=m.ph=='won'?`<b>Leg won</b>`:c.bust&&v.length?`<b>Bust.</b> Back to ${c.start}`:m.ph=='wait'?`<b>${v.reduce((a,t)=>a+t.n*t.m,0)} scored</b>`:rt?`<span>Finish <b>${rt.join('  ')}</b></span>`:solo?'':`<span style="color:var(--dim)">${P.name} to throw</span>`;
+ const el=m.ph=='wait'?Date.now()-m.t:0;
+ const info=`<div class="info"><span>${say}${solo?`<span style="display:block;font-size:14px;color:var(--dim)">${cmp}${d=='A'?'':' · record 27 darts'}</span>`:''}</span>${m.ph=='wait'?`<button class="next" data-a="next">Next<i style="animation-delay:-${el}ms"></i></button>`:m.ph=='won'?`<button class="next" data-a="scr:result">${solo?'Result':'Next leg'}</button>`:''}</div>`;
+ const who=S.view!=null&&m.pl[S.view]?S.view:m.cur,wv=m.pl[who].v,last=wv.at(-1).length||wv.length<2?wv.length-1:wv.length-2;
+ let mk='';if(S.hits)wv.forEach((a,i)=>{if(i!=last)mk+=a.map(t=>mark(d,t,'old')).join('')});
+ if(solo&&S.ghost)mk+=(g.at(-1).length?g.at(-1):g.at(-2)||[]).map(t=>mark(d,t,'ghost')).join('');
+ mk+=wv[last].map(t=>mark(d,t,'new')).join('');
+ const b=S.quick?pad():boardSvg(d,mk,true);
+ const head=`<div class="head"><button data-a="scr:setup" style="min-height:44px" aria-label="Leave match">‹&ensp;${solo?'Solo':'Leg 4, first to 3'}</button><span>501, double out</span></div>`;
+ const acts=`<div class="acts">${btn('undo','Undo')}${btn('hits','Hits',{p:S.hits})}${solo?btn('ghost','Ghost',{p:S.ghost}):''}${btn('quick',S.quick?'Board':'Numbers')}</div>`;
+ if(d=='A')return head+hud+slots+info+b+acts;
+ if(d=='B')return head+hud+b+slots+info+acts;
+ return head+hud+b+`<div class="box">${slots}${info}</div>`+acts}
+function pad(){let s='';for(let i=1;i<=20;i++)s+=btn('q:'+i,i);return`<div class="pad">${s}${btn('mult:2','Double',{p:S.mult==2,c:'w'})}${btn('mult:3','Triple',{p:S.mult==3,c:'w'})}${btn('q:25','25')}${btn('q:50','Bull',{c:'w'})}${btn('q:0','Miss',{c:'t'})}</div>`}
+const seg=(k,o)=>`<div class="seg">${o.map(x=>btn(`set:${k}:${x}`,x,{p:S[k]==x})).join('')}</div>`;
+function setup(d){const solo=S.mode=='Solo';return`<div style="margin-top:12px">${title(d,'New match',d=='B'?4:4)}</div><div class="form">
+ <div class="f">${seg('mode',['Versus','Solo'])}</div><div class="f"><span>Start from</span>${seg('game',['501','301'])}</div><div class="f"><span>Finish on</span>${seg('out',['Single out','Double out'])}</div>
+ <div class="f"><span>${solo?'Player':'Throwing order'}</span><div class="row"><span>${solo?'':'<em>1&ensp;</em>'}Alex</span></div>${solo?'':'<div class="row"><span><em>2&ensp;</em>Sam</span></div><div class="row"><em>Add player</em><em>+</em></div>'}</div>
+ ${solo?`<div class="row"><span>Play against ghost</span><div style="width:110px">${btn('gset',S.gset?'On':'Off',{p:S.gset,c:'gbtn'})}</div></div><div class="row"><em>Record to beat</em><b>27 darts</b></div>`:`<div class="row"><span>First to</span><div class="step">${btn('legs:-1','−',{l:'Fewer legs'})}<output>${S.legs}</output>${btn('legs:1','+',{l:'More legs'})}</div></div>`}
+ </div><div style="margin-top:auto">${btn('scr:'+(solo?'solo':'versus'),'Start match',{c:'go'})}</div>`}
+function result(d){const P=M.versus.pl,who=S.filter,sel=P.filter(p=>who=='All'||p.name==who);const mk=sel.flatMap(p=>p.v.flat()).map(t=>mark(d,t,'old')).join('');
+ const rows=[['Average','58.4','51.9'],['First nine','64.3','55.0'],['Highest visit','140','121'],['180s','0','0'],['Highest checkout','70','56'],['Best leg, darts','24','27']];
+ return`<div class="res" style="display:contents"><div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center">${title(d,'Alex wins',4)}<b style="font-size:24px">3–1</b></div>
+ ${boardSvg(d,mk,false)}${seg('filter',['Alex','Sam','All'])}
+ <table class="stats" style="margin-top:10px"><tr><td></td><th>Alex</th><th>Sam</th></tr>${rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}</table>
+ <div class="acts">${btn('scr:setup','Done')}${btn('rematch','Rematch')}</div></div>`}
+
+/* ---------- Page ---------- */
+const DIR=[['A','A. Handheld','One colour in four tones, with LCD dots. Your score is by far the biggest thing on screen.'],['B','B. Vector','Thin lines on dark blue, like an old vector arcade. The lightest and calmest of the three.'],['C','C. Versus (chosen)','Flat console colours. Each score is an energy bar that drains towards zero. The player throwing has the bigger number.']];
+const SC=[['versus','Match'],['four','Four players'],['solo','Solo and ghost'],['setup','New match'],['result','Result']];
+cmp.innerHTML=DIR.map(([d,n,t])=>`<section class="dir"><h2>${n}</h2><p>${t}</p><div class="phone"><div class="scr ${d}" id="s${d}"></div></div></section>`).join('');
+function draw(){pick.innerHTML=SC.map(([k,n])=>btn('scr:'+k,n,{p:S.scr==k})).join('');for(const[d]of DIR)document.getElementById('s'+d).closest('.dir').hidden=S.scr=='four'&&d!='C';for(const[d]of DIR)document.getElementById('s'+d).innerHTML=S.scr=='setup'?setup(d):S.scr=='result'?result(d):play(d)}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const[a,x,y]=b.dataset.a.split(':');
+ if(a=='scr'){if(cur()?.ph=='wait')next();S.scr=x;S.view=null}
+ else if(a=='undo')return undo();else if(a=='next')return next();
+ else if(a=='hits'||a=='ghost'||a=='quick'||a=='gset')S[a]=!S[a];
+ else if(a=='view')S.view=+x;else if(a=='set')S[x]=y;else if(a=='legs')S.legs=Math.min(10,Math.max(1,S.legs+ +x));
+ else if(a=='mult')S.mult=S.mult==+x?1:+x;
+ else if(a=='rematch'){init();S.scr='versus'}
+ else if(a=='q'){const n=+x,t=n==0?{n:0,m:0}:n==50?{n:25,m:2}:n==25?{n:25,m:1}:{n,m:S.mult};S.mult=1;return dart(t)}
+ draw()});
+document.getElementById('reset').onclick=()=>{init();draw()};
+/* Aim: the dart lands exactly under the finger; the magnifier sits above it */
+let aim=null;
+const where=e=>{const r=aim.svg.getBoundingClientRect();return[(e.clientX-r.left)/r.width*456-228,(e.clientY-r.top)/r.height*456-228]};
+function loupe(e){const[x,y]=where(e),out=Math.max(Math.abs(x),Math.abs(y))>228,L=aim.svg.querySelector('.loupe');aim.p=out?null:[x,y];if(out){L.innerHTML='';return}
+ const d=aim.d,lx=Math.max(-160,Math.min(160,x)),ly=y-104,k=2.6;
+ L.innerHTML=`<clipPath id="cl${d}"><circle cx="${lx}" cy="${ly}" r="62"/></clipPath><circle cx="${lx}" cy="${ly}" r="65" fill="var(--bg)" stroke="var(--ink)" stroke-width="4"/><g clip-path="url(#cl${d})"><use href="#bd${d}" transform="translate(${lx} ${ly}) scale(${k}) translate(${-x} ${-y})"/></g><path d="M${lx-13} ${ly}h26M${lx} ${ly-13}v26" stroke="#000" stroke-width="5"/><path d="M${lx-13} ${ly}h26M${lx} ${ly-13}v26" stroke="#fff" stroke-width="2"/><rect x="${lx-34}" y="${ly+42}" width="68" height="30" rx="3" fill="var(--hot)"/><text x="${lx}" y="${ly+58}" style="fill:var(--onhot);font-size:21px;font-weight:700">${lab(score(x,y))}</text>`}
+document.addEventListener('pointerdown',e=>{const s=e.target.closest('[data-board]');if(!s||e.button||cur().ph!='throw')return;e.preventDefault();s.setPointerCapture(e.pointerId);aim={svg:s,d:s.dataset.board,id:e.pointerId};loupe(e)});
+document.addEventListener('pointermove',e=>{if(aim&&e.pointerId==aim.id)loupe(e)});
+document.addEventListener('pointerup',e=>{if(!aim||e.pointerId!=aim.id)return;loupe(e);const p=aim.p;aim=null;if(p)dart({...score(...p),x:p[0],y:p[1]});else draw()});
+document.addEventListener('pointercancel',()=>{if(aim){aim=null;draw()}});
+function fit(){const w=document.documentElement.clientWidth,n=w<=900,big=document.body.classList.contains('large');document.documentElement.style.setProperty('--z',big?1:Math.min(1,(w-(n?44:96))/1218,n?1:Math.max(.6,(innerHeight-200)/860)))}
+size.onclick=()=>{size.textContent=document.body.classList.toggle('large')?'Fit all three':'Full size';fit()};
+addEventListener('resize',fit);fit();init();draw();
+</script>
+</body>
+</html>

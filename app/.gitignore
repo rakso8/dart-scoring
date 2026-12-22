@@ -1,0 +1,14 @@
+node_modules/
+dist/
+dev-dist/
+*.local
+.vite/
+
+# Personal data: never commit
+*.backup.json
+backups/
+
+.env
+.env.*
+.DS_Store
+Thumbs.db
