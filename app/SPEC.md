@@ -4,7 +4,7 @@ Source of truth for phase 1. Update it when a decision changes.
 
 ## 1. Build order
 
-Each step is tested on the phone before the next one starts.
+All five steps were built on 2026-12-22 and checked in a browser on the computer. Testing on the phone remains.
 
 1. Rules
 2. Board and input (first version on the phone). Also saving every match and dart on the device, resuming an unfinished match, and backup (section 8)
@@ -22,7 +22,7 @@ Not now: spread and mean-deviation measures, Cricket and other games, anything f
 - The screen stays awake during a match only.
 - New versions install themselves. After opening the app you start on the home screen, with **Continue match** at the top.
 - **Players:** names are up to 12 characters and used once. Removing a player keeps their matches. Adding the same name again brings the same player back.
-- A new match starts from the settings of the last one.
+- A new match starts from the settings of the last one, except the ghost, which is always off at first.
 
 ## 3. Game rules
 
@@ -85,7 +85,7 @@ Source: WDF rules, 1995 edition, clause 4.01. A ring includes its outer edge.
 - **During a match:** on the input board. Shows every dart the player about to throw has thrown in the match, earlier legs too. Older darts are small and white, their latest visit is big and yellow.
   - Tap another player's score to see theirs, with a frame around the score. The next dart or Undo goes back to the thrower.
   - **Hits** in the bottom menu hides and shows it. It is on each time the match is opened. Hidden, only the visit on screen is drawn.
-  - The magnifier leaves out the older darts, so the wires stay visible. While a dart is being corrected, only its visit is drawn.
+  - The magnifier leaves out the older darts and the ghost's, so the wires stay visible. While a dart is being corrected, only its visit is drawn.
 - **Afterwards:** on the result screen and for past matches, per player or everyone together ("All"). On the player's own screen: all their past matches together, whatever the kind of game.
 - Abandoned matches are included. The match being played joins "all matches" when its result screen is closed or it is abandoned.
 - Misses outside the double ring are drawn. Darts from the number keys are not, and the text under the map says how many there are.
@@ -132,7 +132,13 @@ Only finished matches count. Abandoned, unfinished and deleted ones never do. An
   - While an earlier visit lacks darts after a correction, the comparison is at that visit, like the score on screen.
 - **Result screen:** which records were broken or equalled, compared with the records before that match. It follows corrections. Past matches don't show this.
 - **Player's screen:** the records for the chosen kind of game. Tapping one opens its match, and going back returns to the same kind.
-- **Ghost** (off by default, unavailable without a record): replays the fewest-darts leg. Its dart appears right after each of yours. Darts without a position show as text only. If the ghost finishes first, you play on.
+- **Ghost:** replays the fewest-darts leg next to yours. Worked out in `src/match/ghost.ts`, from the same count of darts as the comparison line, so the two always agree.
+  - Off for every new match, "Play again" included. **Play against ghost** under New match turns it on, and **Ghost** in the bottom menu hides and shows it in any solo match. Without a record for that player and kind of game, both are unavailable.
+  - After each of your darts comes its dart with the same number: on the board in light blue, and written under its score. Darts without a position are only written. They stay until your next dart. With the hits hidden, they leave the board when your visit does.
+  - A dart it never threw, after a bust or marked "not thrown", is a dash. Your own bust counts as three darts, so the ghost then throws the rest of its visit at once.
+  - If it finishes first, its score says "Finished" and the line "Ghost finished first". You play on.
+  - It follows the record as it is now. If the record match is deleted during a match, the next best leg takes over, or the ghost goes when there is none.
+  - It is only shown: its darts are never saved again, and never count in hit maps, statistics or records.
 
 ## 8. Data
 
@@ -140,6 +146,7 @@ Only finished matches count. Abandoned, unfinished and deleted ones never do. An
 - Scores and statistics are calculated, never stored.
 - One active match. Closing the app loses nothing, except that a running pause is skipped. A won match stays active until its result screen is closed. Starting a new match abandons an unfinished one, after asking.
 - A match you give up is saved as abandoned: its darts show in hit maps but never count in records or averages. One without any darts is not kept.
+- Whether the ghost is shown is saved with the match (`ghost`, optional) and is in the backup. Matches and backups from before it still work.
 - Finished matches can be deleted but not edited.
 - **Backup:** export and import of everything to a file, as merge or replace all.
   - Merge keeps the newest version of each player and match, deletions included, and shows what will change first. If both sides have an unfinished match, the one in the file is saved as abandoned.
@@ -156,3 +163,5 @@ Built in step 2, in the same style: home, players, past matches and backup. In a
 Built in step 3: the result screen as in the mockup, with the legs won, 100+ and 140+ added to the table. The score beside the title has the winner first and is shown for two players (solo: the number of darts). With 3 or 4 players, the table shows the legs. Tapping a name under Players opens that player's hit map and statistics. Renaming and removing are under **Edit player** there.
 
 Built in step 4: the comparison with the record has its own line at the bottom of the box, so it fits beside **Edit** and **Next** and nothing moves. New records are in a card above the hit map on the result screen.
+
+Built in step 5: the ghost as in the mockup, with its darts of the visit written under its score. Alone, the player has the full width; with the ghost, the two stand side by side like two players.

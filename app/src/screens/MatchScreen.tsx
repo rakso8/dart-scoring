@@ -1,21 +1,23 @@
 // The match: scores, board or number keys, and the visit being thrown.
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Board, type Mark } from '../components/Board.tsx';
 import { ask, Sheet, tell } from '../components/Dialog.tsx';
 import { Keypad } from '../components/Keypad.tsx';
 import { Digits, Letters } from '../components/Lettering.tsx';
 import { RaceLine } from '../components/Records.tsx';
 import type { SavedMatch } from '../db/db.ts';
-import { useActiveMatch, useNames } from '../db/hooks.ts';
+import { useActiveMatch, useNames, usePastMatches } from '../db/hooks.ts';
 import { now, saveMatch } from '../db/repo.ts';
 import { fieldValue, playMatch, type Dart, type LegResult, type Match } from '../game/index.ts';
-import { PLAYER_COLORS } from '../lib/colors.ts';
+import { GHOST_COLOR, PLAYER_COLORS } from '../lib/colors.ts';
 import { count, fieldLabel, gameLabel } from '../lib/format.ts';
 import { navigate, paths } from '../lib/router.ts';
 import { useWakeLock } from '../lib/wakeLock.ts';
+import { ghostAt, type Ghost } from '../match/ghost.ts';
 import { correct, enterDart, goOn, notThrown, openSession, undoDart, view, type Removed, type Session, type View } from '../match/session.ts';
 import { liveHits } from '../stats/hits.ts';
+import { race, soloRecords, type Held } from '../stats/records.ts';
 
 const PAUSE_MS = 2000;
 
@@ -28,21 +30,38 @@ export function MatchScreen() {
     if (saved === null) navigate(paths.home, { replace: true });
   }, [saved]);
   if (!saved || !names) return null;
-  return <Play key={`${saved.id} ${attempt}`} saved={saved} names={names} onSaveFailed={() => setAttempt(attempt + 1)} />;
+  const props = { saved, names, onSaveFailed: () => setAttempt(attempt + 1) };
+  const key = `${saved.id} ${attempt}`;
+  return saved.match.settings.players.length === 1 ? <Solo key={key} {...props} /> : <Play key={key} {...props} record={null} />;
+}
+
+interface PlayProps {
+  saved: SavedMatch;
+  names: (id: string) => string;
+  onSaveFailed: () => void;
+}
+
+/** Finds the leg to play against. It can change or go during the match, when its match is deleted or a backup is merged. */
+function Solo(props: PlayProps) {
+  const past = usePastMatches();
+  const { players, start, out } = props.saved.match.settings;
+  const player = players[0]!;
+  const record = useMemo(() => past && soloRecords(past, player, { start, out }).darts, [past, player, start, out]);
+  if (record === undefined) return null;
+  return <Play {...props} record={record} />;
 }
 
 /** Puts darts on the screen at once and saves them in order behind it. */
 function useSession(saved: SavedMatch, onSaveFailed: () => void) {
   const [session, setSession] = useState(() => openSession(saved.match));
+  const [ghostOn, setGhostOn] = useState(saved.ghost === true);
   const latest = useRef(saved);
   const queue = useRef(Promise.resolve());
   const failed = useRef(false);
 
-  const change = (next: Session) => {
-    setSession(next);
-    if (next.match === session.match) return;
+  const save = (changed: Pick<SavedMatch, 'match'> | Pick<SavedMatch, 'ghost'>) => {
     const previous = latest.current;
-    const record = { ...previous, match: next.match, updatedAt: now() };
+    const record = { ...previous, ...changed, updatedAt: now() };
     latest.current = record;
     queue.current = queue.current.then(async () => {
       if (failed.current) return;
@@ -50,19 +69,28 @@ function useSession(saved: SavedMatch, onSaveFailed: () => void) {
         await saveMatch(record, previous);
       } catch (error) {
         failed.current = true;
-        await tell('The last dart was not saved', `${error instanceof Error ? error.message : String(error)} The match now shows what is saved.`);
+        await tell('The last change was not saved', `${error instanceof Error ? error.message : String(error)} The match now shows what is saved.`);
         onSaveFailed();
       }
     });
   };
-  return [session, change] as const;
+  const change = (next: Session) => {
+    setSession(next);
+    if (next.match !== session.match) save({ match: next.match });
+  };
+  const toggleGhost = () => {
+    setGhostOn(!ghostOn);
+    save({ ghost: !ghostOn });
+  };
+  return { session, change, ghostOn, toggleGhost };
 }
 
 const spelled = (removed: Removed[], name: (player: number) => string) =>
   removed.map(({ player, fields }) => `${name(player)}: ${fields.map(fieldLabel).join(', ')}`).join('\n');
 
-function Play({ saved, names, onSaveFailed }: { saved: SavedMatch; names: (id: string) => string; onSaveFailed: () => void }) {
-  const [session, change] = useSession(saved, onSaveFailed);
+/** `record`: the leg to play against, solo only. */
+function Play({ saved, names, onSaveFailed, record }: PlayProps & { record: Held | null }) {
+  const { session, change, ghostOn, toggleGhost } = useSession(saved, onSaveFailed);
   const [keys, setKeys] = useState(false);
   const [hits, setHits] = useState(true);
   /** Someone else's darts are on the board, until the next dart. */
@@ -77,6 +105,7 @@ function Play({ saved, names, onSaveFailed }: { saved: SavedMatch; names: (id: s
   const name = (player: number) => names(settings.players[player]!);
   const v = view(session);
   const leg = playMatch(session.match).current;
+  const ghost = ghostOn && record ? ghostAt(record.match.match, race(session.match, record).darts) : null;
 
   const counting = v.phase === 'pause' && !fixing && !listOpen;
   const goOnNow = () => change(goOn(session));
@@ -136,10 +165,14 @@ function Play({ saved, names, onSaveFailed }: { saved: SavedMatch; names: (id: s
   const mapShown = hits && !fixing && !keys;
   const who = peek ?? v.player;
   const visitShown = who === v.player && v.darts.length > 0 ? v.visit : undefined;
-  let marks = shown.flatMap(({ pos }, i): Mark[] => (pos ? [{ pos, strong: !fixing || i === fixing.dart }] : []));
+  let marks = shown.flatMap(({ pos }, i): Mark[] => (pos ? [{ pos, kind: !fixing || i === fixing.dart ? 'latest' : 'older' }] : []));
   if (mapShown) {
     const { older, latest } = liveHits(session.match, who, visitShown);
-    marks = [...older.map((pos) => ({ pos, strong: false })), ...latest.map((pos) => ({ pos, strong: true }))];
+    marks = [...older.map((pos): Mark => ({ pos, kind: 'older' })), ...latest.map((pos): Mark => ({ pos, kind: 'latest' }))];
+  }
+  // Like the player's own latest visit: gone at the start of the next one when the hits are hidden.
+  if (ghost && !fixing && (hits || v.darts.length > 0)) {
+    marks.push(...ghost.darts.flatMap((dart): Mark[] => (dart?.pos ? [{ pos: dart.pos, kind: 'ghost' }] : [])));
   }
   const canThrow = fixing !== null || v.phase === 'throw';
   const pick = (visit: number, dart: number) => {
@@ -156,7 +189,7 @@ function Play({ saved, names, onSaveFailed }: { saved: SavedMatch; names: (id: s
         <span>{gameLabel(settings)}</span>
       </div>
       <Scores
-        view={v} match={session.match} name={name} peek={mapShown ? peek : null}
+        view={v} match={session.match} name={name} ghost={ghost} peek={mapShown ? peek : null}
         onPeek={mapShown ? (player) => setPeek(player === v.player ? null : player) : null}
       />
       <div className="target">
@@ -197,11 +230,12 @@ function Play({ saved, names, onSaveFailed }: { saved: SavedMatch; names: (id: s
             </>
           )}
         </div>
-        {solo && <RaceLine match={session.match} over={v.phase === 'won'} />}
+        {solo && <RaceLine match={session.match} record={record} over={v.phase === 'won'} ghostDone={ghost?.status === 'finished'} />}
       </div>
       <div className="acts">
         <button type="button" disabled={!v.canUndo || fixing !== null} onClick={() => { setPeek(null); change(undoDart(session)); }}>Undo</button>
         <button type="button" aria-pressed={hits} disabled={keys || fixing !== null} onClick={() => { setPeek(null); setHits(!hits); }}>Hits</button>
+        {solo && <button type="button" aria-pressed={ghost !== null} disabled={!record} onClick={toggleGhost}>Ghost</button>}
         <button type="button" onClick={() => setKeys(!keys)}>{keys ? 'Board' : 'Numbers'}</button>
       </div>
       {listOpen && <DartList leg={leg} players={settings.players.length} name={name} onPick={pick} onClose={() => setListOpen(false)} />}
@@ -223,12 +257,13 @@ function Message({ view: v, leg, solo, name }: { view: View; leg: LegResult; sol
 
 /**
  * One or two players side by side. With more, the thrower is on the left and the others follow in order.
- * Tapping a player shows their hit map.
+ * Tapping a player shows their hit map. Solo, the ghost has the other side.
  */
-function Scores({ view: v, match, name, peek, onPeek }: {
+function Scores({ view: v, match, name, ghost, peek, onPeek }: {
   view: View;
   match: Match;
   name: (player: number) => string;
+  ghost: Ghost | null;
   peek: number | null;
   onPeek: ((player: number) => void) | null;
 }) {
@@ -256,9 +291,29 @@ function Scores({ view: v, match, name, peek, onPeek }: {
       </button>
     );
   };
-  if (!many) return <div className={players.length === 1 ? 'hud one' : 'hud'}>{players.map((_, i) => panel(i, i === v.player))}</div>;
+  if (!many) {
+    return (
+      <div className={players.length === 1 && !ghost ? 'hud one' : 'hud'}>
+        {players.map((_, i) => panel(i, i === v.player))}
+        {ghost && <GhostPanel ghost={ghost} start={start} />}
+      </div>
+    );
+  }
   const others = players.slice(1).map((_, k) => (v.player + k + 1) % players.length);
   return <div className="hud many">{panel(v.player, true)}<div className="stack">{others.map((i) => panel(i, false))}</div></div>;
+}
+
+/** Its darts are written out too: those from the number keys can't be drawn on the board. */
+function GhostPanel({ ghost: { remaining, darts, status }, start }: { ghost: Ghost; start: number }) {
+  return (
+    <div className="player ghost" role="group" aria-label={`Ghost, ${remaining} left`} style={{ '--c': GHOST_COLOR }}>
+      <div className="name"><Letters text="Ghost" size={2} /></div>
+      <div className="bar"><i style={{ width: `${(remaining / start) * 100}%` }} /></div>
+      <div className="number"><Digits value={remaining} size={8} /></div>
+      <div className="thrown">{darts.map((dart, i) => <span key={i}>{dart ? fieldLabel(dart.field) : '–'}</span>)}</div>
+      {status !== 'playing' && <div className="thrown">{status === 'bust' ? 'Bust' : 'Finished'}</div>}
+    </div>
+  );
 }
 
 /** Every dart of the leg, newest first. Tap one to correct it. */

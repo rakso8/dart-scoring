@@ -94,9 +94,9 @@ export async function closeMatch(): Promise<void> {
   await db.transaction('rw', db.matches, closeAllActive);
 }
 
-/** There is one active match: an earlier one is closed. */
-export async function startMatch(settings: MatchSettings): Promise<SavedMatch> {
-  const saved: SavedMatch = { ...stamp(), status: 'active', match: createMatch(settings) };
+/** There is one active match: an earlier one is closed. The ghost is off unless asked for. */
+export async function startMatch(settings: MatchSettings, { ghost = false } = {}): Promise<SavedMatch> {
+  const saved: SavedMatch = { ...stamp(), status: 'active', match: createMatch(settings), ...(ghost && { ghost }) };
   await db.transaction('rw', db.matches, async () => {
     await closeAllActive();
     await db.matches.add(saved);

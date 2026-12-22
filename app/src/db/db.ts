@@ -24,8 +24,10 @@ export type MatchStatus = 'active' | 'finished' | 'abandoned';
 export interface SavedMatch extends Synced {
   /** A match that has been won stays active until its result screen is closed. */
   status: MatchStatus;
-  /** When the last dart was entered. Only when the match is over. */
+  /** When it was last changed before it was closed. Only when the match is over. */
   endedAt?: string;
+  /** Solo: the ghost is shown. Missing in matches from before there was one, and when it was never on. */
+  ghost?: boolean;
   /** Settings and darts. Scores and statistics are never stored. */
   match: Match;
 }

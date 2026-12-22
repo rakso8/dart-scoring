@@ -97,6 +97,22 @@ describe('matches', () => {
     expect(await get(saved.id)).toMatchObject({ deleted: true });
   });
 
+  test('the ghost is off unless asked for, and stays as it was left', async () => {
+    const ann = await addPlayer('Ann');
+    expect(await get((await startMatch(settings([ann.id]))).id)).not.toHaveProperty('ghost');
+    const saved = await startMatch(settings([ann.id]), { ghost: true });
+    const off = { ...saved, ghost: false, updatedAt: now() };
+    expect(await get(saved.id)).toMatchObject({ ghost: true });
+    await saveMatch(off, saved);
+    db.close();
+    await db.open();
+    expect(await get(saved.id)).toEqual(off);
+    await change(off, (m) => play(m, 'S20'));
+    expect(await get(saved.id)).toMatchObject({ ghost: false });
+    // The next match starts without it again.
+    expect(await startMatch(settings([ann.id]))).not.toHaveProperty('ghost');
+  });
+
   test('an old version or a closed match is never saved over', async () => {
     const saved = await startMatch(settings([...(await twoPlayers())]));
     const next = await change(saved, (m) => play(m, 'S20'));
@@ -143,6 +159,25 @@ describe('backup', () => {
       await wipe();
       await load(readBackup(text));
       expect(await everything()).toEqual(before);
+    }
+  });
+
+  test('the ghost goes along both ways, and files from before it still import', async () => {
+    const ann = await addPlayer('Ann');
+    for (const ghost of [true, false, undefined]) {
+      const saved = await change(await startMatch(settings([ann.id]), { ghost: true }), (m) => play(m, 'S20'));
+      const { ghost: _, ...old } = await get(saved.id);
+      await db.matches.put(ghost === undefined ? old : { ...old, ghost });
+      const before = await everything();
+      const text = await file();
+      expect(text.includes('ghost')).toBe(ghost !== undefined);
+      for (const load of [replaceAll, mergeBackup]) {
+        await wipe();
+        await load(readBackup(text));
+        expect(await everything()).toEqual(before);
+      }
+      await wipe();
+      await db.players.put(ann);
     }
   });
 
@@ -223,6 +258,7 @@ describe('a bad file is refused', () => {
     ['a match without id', (b) => delete b.matches[0].id, 'incomplete'],
     ['a strange time', (b) => (b.matches[0].updatedAt = 'yesterday'), 'incomplete'],
     ['an unknown status', (b) => (b.matches[0].status = 'paused'), 'status'],
+    ['a ghost that is neither on nor off', (b) => (b.matches[0].ghost = 'yes'), 'settings'],
     ['a wrong start score', (b) => (b.matches[0].match.settings.start = 701), 'settings'],
     ['the same player twice in a match', (b) => (b.matches[0].match.settings.players = [b.players[0].id, b.players[0].id]), 'settings'],
     ['no legs', (b) => (b.matches[0].match.legs = []), 'incomplete'],

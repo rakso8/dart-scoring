@@ -1,11 +1,9 @@
 // Solo records: the list on the player screen, the one to beat, the line during a match, and what a match broke.
 
-import { useMemo } from 'react';
 import type { SavedMatch } from '../db/db.ts';
-import { usePastMatches } from '../db/hooks.ts';
 import type { Match } from '../game/index.ts';
 import { count, gameLabel } from '../lib/format.ts';
-import { newRecords, race, RECORD_KINDS, soloRecords, type RecordKind, type SoloRecords } from '../stats/records.ts';
+import { newRecords, race, RECORD_KINDS, type Held, type RecordKind, type SoloRecords } from '../stats/records.ts';
 import type { GameFilter } from '../stats/stats.ts';
 
 const LABELS: Record<RecordKind, string> = {
@@ -43,15 +41,12 @@ export function RecordToBeat({ records: { darts } }: { records: SoloRecords }) {
   return <div className="row"><em>Record to beat</em><b>{darts ? count(darts.value, 'dart') : 'None yet'}</b></div>;
 }
 
-/** During a solo match: how it stands against the leg with the fewest darts. */
-export function RaceLine({ match, over }: { match: Match; over: boolean }) {
-  const past = usePastMatches();
-  const { players, start, out } = match.settings;
-  const player = players[0]!;
-  const record = useMemo(() => past && soloRecords(past, player, { start, out }).darts, [past, player, start, out]);
-  if (!record) return <small className="race">{record === null && 'No record to beat yet'}</small>;
+/** During a solo match: how it stands against the leg with the fewest darts. `ghostDone`: the ghost is shown and has finished. */
+export function RaceLine({ match, record, over, ghostDone }: { match: Match; record: Held | null; over: boolean; ghostDone: boolean }) {
+  if (!record) return <small className="race">No record to beat yet</small>;
   const { darts, ahead, reachable } = race(match, record);
   const state = over ? count(darts, 'dart')
+    : ghostDone ? 'Ghost finished first'
     : !reachable ? 'Record out of reach'
     : ahead === 0 ? 'Level with your record'
     : `${count(Math.abs(ahead), 'point')} ${ahead > 0 ? 'ahead' : 'behind'}`;

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-22: Step 5, the ghost
+
+- **Ghost** (`app/src/match/ghost.ts`): in a solo match you can play against your own record leg, dart by dart. It has its own score opposite yours, and its darts are light blue on the board. Turn it on with **Play against ghost** under New match, or with **Ghost** in the bottom menu during a match. It is off for every new match.
+- It keeps up with undo, corrections, busts and closing the app. If it finishes first, you play on. It never counts in statistics, records or hit maps.
+- **Backup** includes whether the ghost is on. Older backup files still import.
+- **Tests:** 300 random matches with undo, corrections and busts check that the ghost, the scores and the comparison line always agree.
+- This was the last step of phase 1. Everything was checked once from start to finish on the computer, not yet on a phone.
+
 ## 2026-12-22: Step 4, solo records
 
 - **Records** (`app/src/stats/records.ts`): fewest darts, best first nine, highest checkout and most 180s, per player and per kind of game, from finished solo matches. Worked out from the saved matches, so they follow when a match is deleted or a backup is imported.

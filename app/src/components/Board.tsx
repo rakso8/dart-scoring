@@ -3,6 +3,7 @@
 import { memo, useMemo, useState, type PointerEvent } from 'react';
 import { dartAt, RING, SECTORS } from '../board/board.ts';
 import type { Dart, Position } from '../game/index.ts';
+import { GHOST_COLOR } from '../lib/colors.ts';
 import { count, fieldLabel } from '../lib/format.ts';
 
 const VIEW = 228;
@@ -38,22 +39,23 @@ const Face = memo(function Face() {
 
 export interface Mark {
   pos: Position;
-  /** The darts of the latest visit are big and yellow, others small and white. */
-  strong: boolean;
+  kind: MarkKind;
 }
+/** The latest visit is big and yellow, older darts are small and white, and the ghost's are light blue. */
+export type MarkKind = 'latest' | 'older' | 'ghost';
 
 // Remembered, because there can be hundreds and the board redraws while you aim.
 const Marks = memo(function Marks({ marks }: { marks: Mark[] }) {
   // Smaller when there are many, or a tight group hides the fields under it.
   const small = marks.length > 600 ? 2.2 : marks.length > 250 ? 2.8 : 3.4;
-  return marks.map(({ pos, strong }, i) => {
-    const half = strong ? 7 : small;
-    return (
-      <rect
-        key={i} x={pos.x - half} y={pos.y - half} width={half * 2} height={half * 2} fillOpacity={strong ? 1 : 0.8} strokeOpacity={strong ? 1 : 0.8}
-        fill={strong ? '#efb94f' : '#fff'} stroke="#211a28" strokeWidth={strong ? 3.2 : small / 2}
-      />
-    );
+  const looks = {
+    latest: { half: 7, fill: '#efb94f', strokeWidth: 3.2 },
+    older: { half: small, fill: '#fff', strokeWidth: small / 2, fillOpacity: 0.8, strokeOpacity: 0.8 },
+    ghost: { half: 6, fill: GHOST_COLOR, strokeWidth: 2 },
+  };
+  return marks.map(({ pos, kind }, i) => {
+    const { half, ...look } = looks[kind];
+    return <rect key={i} x={pos.x - half} y={pos.y - half} width={half * 2} height={half * 2} stroke="#211a28" {...look} />;
   });
 });
 
@@ -61,7 +63,7 @@ const VIEW_BOX = `${-VIEW} ${-VIEW} ${VIEW * 2} ${VIEW * 2}`;
 
 /** The board with darts on it, to look at. */
 export function HitMap({ positions }: { positions: Position[] }) {
-  const marks = useMemo(() => positions.map((pos) => ({ pos, strong: false })), [positions]);
+  const marks = useMemo(() => positions.map((pos): Mark => ({ pos, kind: 'older' })), [positions]);
   return (
     <svg className="board still" viewBox={VIEW_BOX} role="img" aria-label={`Hit map, ${count(marks.length, 'dart')}`}>
       <Face />
@@ -95,8 +97,8 @@ function Magnifier({ at, label }: { at: Position; label: string }) {
 
 export function Board({ marks, onThrow }: { marks: Mark[]; onThrow: ((dart: Dart) => void) | null }) {
   const [aim, setAim] = useState<{ pointer: number; at: Position; dart: Dart | null } | null>(null);
-  const older = useMemo(() => marks.filter((m) => !m.strong), [marks]);
-  const latest = useMemo(() => marks.filter((m) => m.strong), [marks]);
+  const others = useMemo(() => marks.filter((m) => m.kind !== 'latest'), [marks]);
+  const latest = useMemo(() => marks.filter((m) => m.kind === 'latest'), [marks]);
 
   const read = (e: PointerEvent<SVGSVGElement>) => {
     const { left, top, width } = e.currentTarget.getBoundingClientRect();
@@ -126,9 +128,9 @@ export function Board({ marks, onThrow }: { marks: Mark[]; onThrow: ((dart: Dart
       onPointerCancel={() => setAim(null)}
       onContextMenu={(e) => e.preventDefault()}
     >
-      {/* The magnifier leaves out older darts: hundreds of them would hide the wires. */}
+      {/* The magnifier leaves out older darts and the ghost's: they would hide the wires. */}
       <g id="face"><Face /></g>
-      <Marks marks={older} />
+      <Marks marks={others} />
       <g id="latest"><Marks marks={latest} /></g>
       {/* No dart: the finger is off the board, and letting go cancels. */}
       {aim?.dart && <Magnifier at={aim.dart.pos!} label={fieldLabel(aim.dart.field)} />}

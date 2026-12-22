@@ -138,10 +138,11 @@ function checkGame(raw: unknown): Match {
 }
 
 function checkMatch(raw: unknown): SavedMatch {
-  const { id, createdAt, updatedAt, deleted, status, endedAt, match: game } = checkRecord(raw, 'match');
+  const { id, createdAt, updatedAt, deleted, status, endedAt, ghost, match: game } = checkRecord(raw, 'match');
   if (status !== 'active' && status !== 'finished' && status !== 'abandoned') throw damaged('a match has no status');
   const match = checkGame(game);
-  const base = { id, createdAt, updatedAt, deleted, status: status as MatchStatus, match };
+  if (ghost !== undefined && typeof ghost !== 'boolean') throw damaged('a match has invalid settings');
+  const base = { id, createdAt, updatedAt, deleted, status: status as MatchStatus, match, ...(ghost !== undefined && { ghost }) };
   if (status === 'active') return base;
   if (!isTime(endedAt)) throw damaged('a match has no end time');
   if ((status === 'finished') !== (playMatch(match).winner !== null)) throw damaged("a match doesn't add up");

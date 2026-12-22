@@ -33,10 +33,14 @@ function SetupForm({ players, last, past, unfinished }: {
   const [out, setOut] = useState<OutRule>(last?.out ?? 'double');
   const [legsToWin, setLegs] = useState(last?.legsToWin ?? 1);
   const [chosen, setChosen] = useState<string[]>(last?.players ?? []);
+  /** Off for every new match. */
+  const [ghost, setGhost] = useState(false);
   const [picking, setPicking] = useState(false);
 
   // Removed players drop out by themselves.
   const order = chosen.flatMap((id) => players.find((p) => p.id === id) ?? []).slice(0, solo ? 1 : MAX_PLAYERS);
+  const records = solo && order[0] ? soloRecords(past, order[0].id, { start, out }) : null;
+  const ghostOn = ghost && !!records?.darts;
   const enough = order.length >= (solo ? 1 : 2);
 
   const pick = (id: string) => {
@@ -56,7 +60,7 @@ function SetupForm({ players, last, past, unfinished }: {
       });
       if (!yes) return;
     }
-    await startMatch({ start, out, legsToWin: solo ? 1 : legsToWin, players: order.map((p) => p.id) });
+    await startMatch({ start, out, legsToWin: solo ? 1 : legsToWin, players: order.map((p) => p.id) }, { ghost: ghostOn });
     navigate(paths.match, { replace: true });
   };
 
@@ -92,7 +96,20 @@ function SetupForm({ players, last, past, unfinished }: {
           )}
         </ul>
       </div>
-      {solo && order[0] && <RecordToBeat records={soloRecords(past, order[0].id, { start, out })} />}
+      {records && (
+        <div>
+          <div className="row">
+            <span>
+              Play against ghost
+              {!records.darts && <small>No record for this game yet</small>}
+            </span>
+            <button type="button" aria-label="Play against ghost" aria-pressed={ghostOn} disabled={!records.darts} onClick={() => setGhost(!ghostOn)}>
+              {ghostOn ? 'On' : 'Off'}
+            </button>
+          </div>
+          <RecordToBeat records={records} />
+        </div>
+      )}
       {!solo && (
         <div className="stepper">
           <span>Legs, first to</span>
