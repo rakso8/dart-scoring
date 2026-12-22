@@ -1,6 +1,6 @@
 // Suggested way to finish a leg.
 
-import { fieldValue, type Field } from './field.ts';
+import { fieldValue, isDouble, type Field } from './field.ts';
 import type { OutRule } from './leg.ts';
 
 // The usual double-out chart for 41 and up. 40 and below is worked out.
@@ -95,3 +95,17 @@ function singleOut(remaining: number, dartsLeft: number): Field[] | null {
 export function suggestCheckout(remaining: number, dartsLeft: number, out: OutRule): Field[] | null {
   return out === 'double' ? doubleOut(remaining, dartsLeft) : singleOut(remaining, dartsLeft);
 }
+
+function countFewest(out: OutRule): number[] {
+  const finish = new Set(TARGETS.filter((t) => out === 'single' || isDouble(t.field)).map((t) => t.value));
+  const fewest = [0];
+  for (let left = 1; left <= 501; left++) {
+    const rest = TARGETS.filter((t) => t.value < left).map((t) => fewest[left - t.value]!);
+    fewest[left] = finish.has(left) ? 1 : 1 + Math.min(...rest);
+  }
+  return fewest;
+}
+const FEWEST = { single: countFewest('single'), double: countFewest('double') };
+
+/** Darts needed to finish from this score when every dart is perfect. Infinity when it can't be done: 1 with double out. */
+export const fewestDarts = (remaining: number, out: OutRule): number => FEWEST[out][remaining]!;

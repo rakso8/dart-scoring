@@ -21,10 +21,14 @@ function screenFor(path: string) {
     case paths.players: return <PlayersScreen />;
     case paths.backup: return <BackupScreen />;
   }
-  const past = paths.pastMatch('');
-  if (path.startsWith(past)) return <PastMatchScreen id={path.slice(past.length)} />;
-  const player = paths.player('');
-  return path.startsWith(player) ? <PlayerScreen id={path.slice(player.length)} /> : <HomeScreen />;
+  const [, list, id, ...rest] = path.split('/');
+  if (list === 'matches' && id) return <PastMatchScreen id={id} from={rest[0]} />;
+  if (list === 'players' && id) {
+    const [start, out] = rest;
+    const known = (start === '501' || start === '301') && (out === 'single' || out === 'double');
+    return <PlayerScreen id={id} kind={known ? { start: start === '501' ? 501 : 301, out } : undefined} />;
+  }
+  return <HomeScreen />;
 }
 
 function Screens() {

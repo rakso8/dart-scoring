@@ -120,11 +120,18 @@ Only finished matches count. Abandoned, unfinished and deleted ones never do. An
 
 ## 7. Solo and records
 
-- Each player has their own records, from finished solo matches only, separately for every combination of 501/301 and single/double out.
+- Each player has their own records, from finished solo matches only, separately for every combination of 501/301 and single/double out. Worked out in `src/stats/records.ts`, never stored.
 - **Main record:** fewest darts. The average is shown beside it, since in a finished leg it follows directly from the number of darts.
-- Also: best first-nine average (replaces highest average; **not yet confirmed by the owner, ask before step 4**), highest checkout, most 180s in a match.
-- A tie is shown as "equalled" and the older record stays.
-- **During play:** points ahead of or behind the record leg after the same number of darts. Changes to "record out of reach" when it can no longer be equalled.
+- Also: best first-nine average, highest checkout, most 180s in a match. A match without a 180 doesn't set that last one.
+- **To confirm by the owner:** best first-nine average replaces the "highest average" first asked for. It was built that way overnight on 2026-12-22, as recommended. The average beside the main record covers the original wish.
+- On a tie the older match keeps the record.
+- **New match:** in solo, the record to beat for the chosen player and kind of game.
+- **During play:** one line with the points ahead of or behind the record leg after the same number of counted darts (section 3).
+  - The record leg is followed dart by dart. A bust shows on the dart that caused it, then the score stands still until its three darts are up. The player's own bust counts as three darts at once.
+  - "Record out of reach" when even a perfect finish from the current score can't equal the record.
+  - While an earlier visit lacks darts after a correction, the comparison is at that visit, like the score on screen.
+- **Result screen:** which records were broken or equalled, compared with the records before that match. It follows corrections. Past matches don't show this.
+- **Player's screen:** the records for the chosen kind of game. Tapping one opens its match, and going back returns to the same kind.
 - **Ghost** (off by default, unavailable without a record): replays the fewest-darts leg. Its dart appears right after each of yours. Darts without a position show as text only. If the ghost finishes first, you play on.
 
 ## 8. Data
@@ -147,3 +154,5 @@ Accepted 2026-12-22: direction C, Versus, in `design/mockups.html`: flat console
 Built in step 2, in the same style: home, players, past matches and backup. In a match to more than one leg, the number of legs won stands beside each name.
 
 Built in step 3: the result screen as in the mockup, with the legs won, 100+ and 140+ added to the table. The score beside the title has the winner first and is shown for two players (solo: the number of darts). With 3 or 4 players, the table shows the legs. Tapping a name under Players opens that player's hit map and statistics. Renaming and removing are under **Edit player** there.
+
+Built in step 4: the comparison with the record has its own line at the bottom of the box, so it fits beside **Edit** and **Next** and nothing moves. New records are in a card above the hit map on the result screen.

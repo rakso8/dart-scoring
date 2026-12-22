@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-22: Step 4, solo records
+
+- **Records** (`app/src/stats/records.ts`): fewest darts, best first nine, highest checkout and most 180s, per player and per kind of game, from finished solo matches. Worked out from the saved matches, so they follow when a match is deleted or a backup is imported.
+- **During a solo match:** a line says how many points you are ahead of or behind your record leg after the same number of darts, or that the record is out of reach.
+- **New match** shows the record to beat, and the **result screen** which records you broke or equalled.
+- **Player screen:** the records for the chosen kind of game. Tap one to open its match.
+- **Tests:** the fewest darts needed to finish is checked against every possible dart, for every score. Random matches check that the line agrees with how the leg ends.
+- To confirm: best first nine replaces "highest average" (spec, section 7).
+- Not yet: the ghost.
+
 ## 2026-12-22: Step 3, hit maps and statistics
 
 - **Hit map during a match:** the board shows every dart the player about to throw has thrown in the match, with their latest visit in yellow. Tap another player's score to see theirs. **Hits** in the bottom menu hides it. The magnifier leaves out older darts, so you still see where you aim.

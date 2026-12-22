@@ -2,6 +2,7 @@
 // Pages, and a reload comes back to the same screen.
 
 import { useSyncExternalStore } from 'react';
+import type { OutRule, StartScore } from '../game/index.ts';
 
 export const paths = {
   home: '/',
@@ -9,9 +10,11 @@ export const paths = {
   match: '/match',
   result: '/result',
   matches: '/matches',
-  pastMatch: (id: string) => `/matches/${id}`,
+  /** `from`: the player whose screen it was opened from, to go back to. */
+  pastMatch: (id: string, from?: string) => `/matches/${id}${from ? `/${from}` : ''}`,
   players: '/players',
-  player: (id: string) => `/players/${id}`,
+  /** `kind`: the kind of game to show. Without it, the one played last. */
+  player: (id: string, kind?: { start: StartScore; out: OutRule }) => `/players/${id}${kind ? `/${kind.start}/${kind.out}` : ''}`,
   backup: '/backup',
 };
 

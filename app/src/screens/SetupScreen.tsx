@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { ask, Sheet } from '../components/Dialog.tsx';
+import { RecordToBeat } from '../components/Records.tsx';
 import { Choice, NameForm, Page } from '../components/ui.tsx';
-import type { Player } from '../db/db.ts';
-import { useActiveMatch, useLastSettings, usePlayers } from '../db/hooks.ts';
-import { addPlayer, startMatch } from '../db/repo.ts';
+import type { Player, SavedMatch } from '../db/db.ts';
+import { useActiveMatch, useLastSettings, usePastMatches, usePlayers } from '../db/hooks.ts';
+import { addPlayer, closed, startMatch } from '../db/repo.ts';
 import { MAX_LEGS, MAX_PLAYERS, playMatch, type MatchSettings, type OutRule, type StartScore } from '../game/index.ts';
 import { navigate, paths } from '../lib/router.ts';
+import { soloRecords } from '../stats/records.ts';
 
 function PlayerPicker({ players, onPick, onClose }: { players: Player[]; onPick: (id: string) => void; onClose: () => void }) {
   return (
@@ -20,7 +22,12 @@ function PlayerPicker({ players, onPick, onClose }: { players: Player[]; onPick:
   );
 }
 
-function SetupForm({ players, last, unfinished }: { players: Player[]; last: MatchSettings | null; unfinished: boolean }) {
+function SetupForm({ players, last, past, unfinished }: {
+  players: Player[];
+  last: MatchSettings | null;
+  past: SavedMatch[];
+  unfinished: boolean;
+}) {
   const [solo, setSolo] = useState(last?.players.length === 1);
   const [start, setStart] = useState<StartScore>(last?.start ?? 501);
   const [out, setOut] = useState<OutRule>(last?.out ?? 'double');
@@ -85,6 +92,7 @@ function SetupForm({ players, last, unfinished }: { players: Player[]; last: Mat
           )}
         </ul>
       </div>
+      {solo && order[0] && <RecordToBeat records={soloRecords(past, order[0].id, { start, out })} />}
       {!solo && (
         <div className="stepper">
           <span>Legs, first to</span>
@@ -108,7 +116,10 @@ export function SetupScreen() {
   const players = usePlayers();
   const last = useLastSettings();
   const active = useActiveMatch();
-  if (!players || last === undefined || active === undefined) return null;
-  const unfinished = active !== null && active.match.legs[0]!.visits.length > 0 && playMatch(active.match).winner === null;
-  return <SetupForm players={players} last={last} unfinished={unfinished} />;
+  const past = usePastMatches();
+  if (!players || !past || last === undefined || active === undefined) return null;
+  const won = active !== null && playMatch(active.match).winner !== null;
+  const unfinished = active !== null && !won && active.match.legs[0]!.visits.length > 0;
+  // A match that is won but still open is finished by starting the next one, so its record counts here.
+  return <SetupForm players={players} last={last} past={won ? [...past, closed(active)] : past} unfinished={unfinished} />;
 }

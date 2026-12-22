@@ -5,6 +5,7 @@ import { Board, type Mark } from '../components/Board.tsx';
 import { ask, Sheet, tell } from '../components/Dialog.tsx';
 import { Keypad } from '../components/Keypad.tsx';
 import { Digits, Letters } from '../components/Lettering.tsx';
+import { RaceLine } from '../components/Records.tsx';
 import type { SavedMatch } from '../db/db.ts';
 import { useActiveMatch, useNames } from '../db/hooks.ts';
 import { now, saveMatch } from '../db/repo.ts';
@@ -72,6 +73,7 @@ function Play({ saved, names, onSaveFailed }: { saved: SavedMatch; names: (id: s
   useWakeLock();
 
   const { settings } = session.match;
+  const solo = settings.players.length === 1;
   const name = (player: number) => names(settings.players[player]!);
   const v = view(session);
   const leg = playMatch(session.match).current;
@@ -149,7 +151,7 @@ function Play({ saved, names, onSaveFailed }: { saved: SavedMatch; names: (id: s
     <div className="play">
       <div className="head">
         <button type="button" className="text" aria-label="Leave match" onClick={() => navigate(paths.home)}>
-          ‹ {settings.players.length === 1 ? 'Solo' : settings.legsToWin === 1 ? 'One leg' : `Leg ${v.legNumber}, first to ${settings.legsToWin}`}
+          ‹ {solo ? 'Solo' : settings.legsToWin === 1 ? 'One leg' : `Leg ${v.legNumber}, first to ${settings.legsToWin}`}
         </button>
         <span>{gameLabel(settings)}</span>
       </div>
@@ -182,7 +184,7 @@ function Play({ saved, names, onSaveFailed }: { saved: SavedMatch; names: (id: s
             </>
           ) : (
             <>
-              <Message view={v} leg={leg} solo={settings.players.length === 1} name={name} />
+              <span><Message view={v} leg={leg} solo={solo} name={name} /></span>
               {v.canUndo && <button type="button" onClick={() => setListOpen(true)}>Edit</button>}
               {v.filling && <button type="button" className="hot" onClick={() => change(notThrown(session))}>Not thrown</button>}
               {v.phase === 'pause' && (
@@ -195,6 +197,7 @@ function Play({ saved, names, onSaveFailed }: { saved: SavedMatch; names: (id: s
             </>
           )}
         </div>
+        {solo && <RaceLine match={session.match} over={v.phase === 'won'} />}
       </div>
       <div className="acts">
         <button type="button" disabled={!v.canUndo || fixing !== null} onClick={() => { setPeek(null); change(undoDart(session)); }}>Undo</button>
@@ -210,12 +213,12 @@ function Play({ saved, names, onSaveFailed }: { saved: SavedMatch; names: (id: s
 const visitNumber = (visit: number, players: number) => Math.floor(visit / players) + 1;
 
 function Message({ view: v, leg, solo, name }: { view: View; leg: LegResult; solo: boolean; name: (player: number) => string }) {
-  if (v.phase === 'won') return <span><b>{v.matchWinner === null || solo ? 'Leg won' : `${name(v.matchWinner)} wins`}</b></span>;
-  if (v.bust) return <span><b>Bust.</b> Back to {leg.visits[v.visit]!.after}</span>;
-  if (v.phase === 'pause') return <span><b>{v.darts.reduce((sum, d) => sum + fieldValue(d.field), 0)} scored</b></span>;
-  if (v.filling) return <span>{count(v.dartsLeft, 'dart')} missing</span>;
-  if (v.checkout) return <span>Finish <b>{v.checkout.map(fieldLabel).join(' ')}</b></span>;
-  return <span className="dim">{solo ? '' : `${name(v.player)} to throw`}</span>;
+  if (v.phase === 'won') return <b>{v.matchWinner === null || solo ? 'Leg won' : `${name(v.matchWinner)} wins`}</b>;
+  if (v.bust) return <><b>Bust.</b> Back to {leg.visits[v.visit]!.after}</>;
+  if (v.phase === 'pause') return <b>{v.darts.reduce((sum, d) => sum + fieldValue(d.field), 0)} scored</b>;
+  if (v.filling) return <>{count(v.dartsLeft, 'dart')} missing</>;
+  if (v.checkout) return <>Finish <b>{v.checkout.map(fieldLabel).join(' ')}</b></>;
+  return solo ? null : <span className="dim">{name(v.player)} to throw</span>;
 }
 
 /**
