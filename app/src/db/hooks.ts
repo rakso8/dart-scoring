@@ -10,6 +10,13 @@ export const usePlayers = (): Player[] | undefined =>
     (await db.players.toArray()).filter((p) => !p.deleted).sort((a, b) => a.name.localeCompare(b.name)),
   );
 
+/** Null when there is none, or it was removed. */
+export const usePlayer = (id: string): Player | null | undefined =>
+  useLiveQuery(async () => {
+    const player = await db.players.get(id);
+    return player && !player.deleted ? player : null;
+  }, [id]);
+
 /** Names by id, removed players too, for matches they played. */
 export const useNames = (): ((id: string) => string) | undefined =>
   useLiveQuery(async () => {

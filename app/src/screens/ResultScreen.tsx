@@ -1,37 +1,51 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ask } from '../components/Dialog.tsx';
-import { Digits, Letters } from '../components/Lettering.tsx';
-import { Page } from '../components/ui.tsx';
+import { HitSection, StatsTable } from '../components/Stats.tsx';
+import { Choice, Page } from '../components/ui.tsx';
 import type { SavedMatch } from '../db/db.ts';
 import { useActiveMatch, useNames, usePastMatch } from '../db/hooks.ts';
 import { closeMatch, deleteMatch, startMatch } from '../db/repo.ts';
 import { playMatch, rematch } from '../game/index.ts';
 import { count, dateLabel, gameLabel, resultLabel } from '../lib/format.ts';
-import { PLAYER_COLORS } from '../lib/colors.ts';
 import { navigate, paths } from '../lib/router.ts';
+import { hitsIn } from '../stats/hits.ts';
+import { matchStats } from '../stats/stats.ts';
 
-/** Who won and by how many legs. A solo match shows the darts instead. */
+/** Beside the title: "3–1", the winner first, or the number of darts for solo. With more players the table shows the legs. */
+function scoreLabel({ match }: SavedMatch): string | undefined {
+  const { legsWon, winner } = playMatch(match);
+  if (winner === null || legsWon.length > 2) return undefined;
+  if (legsWon.length === 1) return count(matchStats(match, 0).bestLeg!, 'dart');
+  return `${legsWon[winner]}–${legsWon[1 - winner]}`;
+}
+
+const EVERYONE = 'all';
+
+/** Hit map and statistics. An abandoned match only has the hit map and the legs. */
 function Result({ saved, name }: { saved: SavedMatch; name: (id: string) => string }) {
-  const { settings } = saved.match;
-  const { legs, legsWon } = playMatch(saved.match);
-  const solo = settings.players.length === 1;
-  const thrown = legs[0]!.visits.reduce((sum, visit) => sum + visit.countedDarts, 0);
+  const { match } = saved;
+  const { players, legsToWin } = match.settings;
+  const solo = players.length === 1;
+  const [who, setWho] = useState(players[0]!);
+  const hits = useMemo(() => hitsIn(match, who === EVERYONE ? null : who), [match, who]);
+  const { winner, legsWon } = playMatch(match);
   return (
     <>
       <p className="dim">
-        {gameLabel(settings)}{!solo && `, first to ${count(settings.legsToWin, 'leg')}`} · {dateLabel(saved.createdAt)}
+        {gameLabel(match.settings)}{!solo && `, first to ${count(legsToWin, 'leg')}`} · {dateLabel(saved.createdAt)}
       </p>
-      <ul className="legs">
-        {settings.players.map((id, i) => (
-          <li key={id} style={{ '--c': PLAYER_COLORS[i] }}>
-            <Letters text={name(id)} size={3} />
-            <Digits value={solo ? thrown : legsWon[i]!} size={8} />
-            {solo ? <p className="dim">{count(thrown, 'dart').replace(/^\d+ /, '')}</p> : (
-              <div className="bar"><i style={{ width: `${(legsWon[i]! / settings.legsToWin) * 100}%` }} /></div>
-            )}
-          </li>
-        ))}
-      </ul>
+      <HitSection hits={hits} />
+      {!solo && (
+        <Choice label="Whose darts" value={who} options={[...players.map((id): [string, string] => [id, name(id)]), [EVERYONE, 'All']]} onChange={setWho} />
+      )}
+      {(winner !== null || !solo) && (
+        <StatsTable
+          names={solo ? [] : players.map(name)}
+          stats={winner === null ? null : players.map((_, i) => matchStats(match, i))}
+          first={solo ? [] : [['Legs won', legsWon.map(String)]]}
+        />
+      )}
+      {winner === null && <p className="dim">An abandoned match has no statistics.</p>}
     </>
   );
 }
@@ -55,9 +69,9 @@ export function ResultScreen() {
     navigate(paths.match, { replace: true });
   };
   return (
-    <Page title={resultLabel(saved, name)} back={{ label: 'Correct a dart', to: paths.match }}>
+    <Page title={resultLabel(saved, name)} aside={scoreLabel(saved)} back={{ label: 'Correct a dart', to: paths.match }}>
       <Result saved={saved} name={name} />
-      <div className="bottom pair">
+      <div className="bottom pair stay">
         <button type="button" onClick={() => void done()}>Done</button>
         <button type="button" className="main" onClick={() => void again()}>{saved.match.settings.players.length === 1 ? 'Play again' : 'Rematch'}</button>
       </div>
@@ -84,7 +98,7 @@ export function PastMatchScreen({ id }: { id: string }) {
     if (yes) await deleteMatch(id);
   };
   return (
-    <Page title={resultLabel(saved, name)} back={{ label: 'Matches', to: paths.matches }}>
+    <Page title={resultLabel(saved, name)} aside={scoreLabel(saved)} back={{ label: 'Matches', to: paths.matches }}>
       <Result saved={saved} name={name} />
       <div className="bottom">
         <button type="button" className="danger" onClick={() => void remove()}>Delete match</button>

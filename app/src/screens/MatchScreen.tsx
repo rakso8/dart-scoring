@@ -14,6 +14,7 @@ import { count, fieldLabel, gameLabel } from '../lib/format.ts';
 import { navigate, paths } from '../lib/router.ts';
 import { useWakeLock } from '../lib/wakeLock.ts';
 import { correct, enterDart, goOn, notThrown, openSession, undoDart, view, type Removed, type Session, type View } from '../match/session.ts';
+import { liveHits } from '../stats/hits.ts';
 
 const PAUSE_MS = 2000;
 
@@ -62,6 +63,9 @@ const spelled = (removed: Removed[], name: (player: number) => string) =>
 function Play({ saved, names, onSaveFailed }: { saved: SavedMatch; names: (id: string) => string; onSaveFailed: () => void }) {
   const [session, change] = useSession(saved, onSaveFailed);
   const [keys, setKeys] = useState(false);
+  const [hits, setHits] = useState(true);
+  /** Someone else's darts are on the board, until the next dart. */
+  const [peek, setPeek] = useState<number | null>(null);
   const [listOpen, setListOpen] = useState(false);
   /** The dart being corrected. */
   const [fixing, setFixing] = useState<{ visit: number; dart: number } | null>(null);
@@ -97,12 +101,15 @@ function Play({ saved, names, onSaveFailed }: { saved: SavedMatch; names: (id: s
   const onDart = async (dart: Dart) => {
     if (!fixing) {
       const next = enterDart(session, dart);
-      if (next && (await allowed(next.removed))) change(next.session);
+      if (!next || !(await allowed(next.removed))) return;
+      setPeek(null);
+      change(next.session);
       return;
     }
     const next = correct(session, fixing.visit, fixing.dart, dart);
     if (!(await allowed(next.removed))) return;
     setFixing(null);
+    setPeek(null);
     change(next.session);
     await askAboutShortVisits(next.session);
   };
@@ -123,7 +130,15 @@ function Play({ saved, names, onSaveFailed }: { saved: SavedMatch; names: (id: s
   };
 
   const shown = fixing ? leg.visits[fixing.visit]!.darts : v.darts;
-  const marks = shown.flatMap(({ pos }, i): Mark[] => (pos ? [{ pos, strong: !fixing || i === fixing.dart }] : []));
+  // While correcting, only the visit it is about.
+  const mapShown = hits && !fixing && !keys;
+  const who = peek ?? v.player;
+  const visitShown = who === v.player && v.darts.length > 0 ? v.visit : undefined;
+  let marks = shown.flatMap(({ pos }, i): Mark[] => (pos ? [{ pos, strong: !fixing || i === fixing.dart }] : []));
+  if (mapShown) {
+    const { older, latest } = liveHits(session.match, who, visitShown);
+    marks = [...older.map((pos) => ({ pos, strong: false })), ...latest.map((pos) => ({ pos, strong: true }))];
+  }
   const canThrow = fixing !== null || v.phase === 'throw';
   const pick = (visit: number, dart: number) => {
     setListOpen(false);
@@ -138,7 +153,10 @@ function Play({ saved, names, onSaveFailed }: { saved: SavedMatch; names: (id: s
         </button>
         <span>{gameLabel(settings)}</span>
       </div>
-      <Scores view={v} match={session.match} name={name} />
+      <Scores
+        view={v} match={session.match} name={name} peek={mapShown ? peek : null}
+        onPeek={mapShown ? (player) => setPeek(player === v.player ? null : player) : null}
+      />
       <div className="target">
         {keys ? (
           <Keypad onEnter={canThrow ? (field) => void onDart({ field }) : null} />
@@ -179,7 +197,8 @@ function Play({ saved, names, onSaveFailed }: { saved: SavedMatch; names: (id: s
         </div>
       </div>
       <div className="acts">
-        <button type="button" disabled={!v.canUndo || fixing !== null} onClick={() => change(undoDart(session))}>Undo</button>
+        <button type="button" disabled={!v.canUndo || fixing !== null} onClick={() => { setPeek(null); change(undoDart(session)); }}>Undo</button>
+        <button type="button" aria-pressed={hits} disabled={keys || fixing !== null} onClick={() => { setPeek(null); setHits(!hits); }}>Hits</button>
         <button type="button" onClick={() => setKeys(!keys)}>{keys ? 'Board' : 'Numbers'}</button>
       </div>
       {listOpen && <DartList leg={leg} players={settings.players.length} name={name} onPick={pick} onClose={() => setListOpen(false)} />}
@@ -199,20 +218,41 @@ function Message({ view: v, leg, solo, name }: { view: View; leg: LegResult; sol
   return <span className="dim">{solo ? '' : `${name(v.player)} to throw`}</span>;
 }
 
-/** One or two players side by side. With more, the thrower is on the left and the others follow in order. */
-function Scores({ view: v, match, name }: { view: View; match: Match; name: (player: number) => string }) {
+/**
+ * One or two players side by side. With more, the thrower is on the left and the others follow in order.
+ * Tapping a player shows their hit map.
+ */
+function Scores({ view: v, match, name, peek, onPeek }: {
+  view: View;
+  match: Match;
+  name: (player: number) => string;
+  peek: number | null;
+  onPeek: ((player: number) => void) | null;
+}) {
   const { players, start, legsToWin } = match.settings;
   const many = players.length > 2;
-  const panel = (i: number, big: boolean) => (
-    <div key={i} className={big ? 'player on' : 'player'} role="group" aria-label={`${name(i)}, ${v.remaining[i]} left`} style={{ '--c': PLAYER_COLORS[i] }}>
+  const panel = (i: number, big: boolean) => {
+    const props = {
+      className: `player${big ? ' on' : ''}${peek === i ? ' peek' : ''}`,
+      'aria-label': `${name(i)}, ${v.remaining[i]} left`,
+      style: { '--c': PLAYER_COLORS[i] },
+    };
+    const content = <>
       <div className="name">
         <Letters text={name(i)} size={2} />
         {legsToWin > 1 && <span className="won" aria-label={`${count(v.legsWon[i]!, 'leg')} won`}>{v.legsWon[i]}</span>}
       </div>
       <div className="bar"><i style={{ width: `${(v.remaining[i]! / start) * 100}%` }} /></div>
       <div className="number"><Digits value={v.remaining[i]!} size={big ? 15 : many ? 4 : 8} /></div>
-    </div>
-  );
+    </>;
+    // Alone, there is nobody else to look at.
+    if (players.length === 1) return <div key={i} role="group" {...props}>{content}</div>;
+    return (
+      <button key={i} type="button" {...props} title="Show hits" aria-pressed={(peek ?? v.player) === i} disabled={!onPeek} onClick={() => onPeek?.(i)}>
+        {content}
+      </button>
+    );
+  };
   if (!many) return <div className={players.length === 1 ? 'hud one' : 'hud'}>{players.map((_, i) => panel(i, i === v.player))}</div>;
   const others = players.slice(1).map((_, k) => (v.player + k + 1) % players.length);
   return <div className="hud many">{panel(v.player, true)}<div className="stack">{others.map((i) => panel(i, false))}</div></div>;

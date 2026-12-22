@@ -7,6 +7,7 @@ import { BackupScreen } from './screens/BackupScreen.tsx';
 import { HomeScreen } from './screens/HomeScreen.tsx';
 import { MatchesScreen } from './screens/MatchesScreen.tsx';
 import { MatchScreen } from './screens/MatchScreen.tsx';
+import { PlayerScreen } from './screens/PlayerScreen.tsx';
 import { PlayersScreen } from './screens/PlayersScreen.tsx';
 import { PastMatchScreen, ResultScreen } from './screens/ResultScreen.tsx';
 import { SetupScreen } from './screens/SetupScreen.tsx';
@@ -21,7 +22,9 @@ function screenFor(path: string) {
     case paths.backup: return <BackupScreen />;
   }
   const past = paths.pastMatch('');
-  return path.startsWith(past) ? <PastMatchScreen id={path.slice(past.length)} /> : <HomeScreen />;
+  if (path.startsWith(past)) return <PastMatchScreen id={path.slice(past.length)} />;
+  const player = paths.player('');
+  return path.startsWith(player) ? <PlayerScreen id={path.slice(player.length)} /> : <HomeScreen />;
 }
 
 function Screens() {

@@ -11,6 +11,7 @@ export const paths = {
   matches: '/matches',
   pastMatch: (id: string) => `/matches/${id}`,
   players: '/players',
+  player: (id: string) => `/players/${id}`,
   backup: '/backup',
 };
 

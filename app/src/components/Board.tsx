@@ -1,9 +1,9 @@
-// The dartboard you throw on: press, drag, release. 1 unit of the drawing is 1 mm.
+// The dartboard: to throw on (press, drag, release) or only to look at. 1 unit of the drawing is 1 mm.
 
-import { memo, useState, type PointerEvent } from 'react';
+import { memo, useMemo, useState, type PointerEvent } from 'react';
 import { dartAt, RING, SECTORS } from '../board/board.ts';
 import type { Dart, Position } from '../game/index.ts';
-import { fieldLabel } from '../lib/format.ts';
+import { count, fieldLabel } from '../lib/format.ts';
 
 const VIEW = 228;
 
@@ -38,20 +38,36 @@ const Face = memo(function Face() {
 
 export interface Mark {
   pos: Position;
-  /** The darts of the visit are big and yellow, others small and white. */
+  /** The darts of the latest visit are big and yellow, others small and white. */
   strong: boolean;
 }
 
-function Marks({ marks }: { marks: Mark[] }) {
+// Remembered, because there can be hundreds and the board redraws while you aim.
+const Marks = memo(function Marks({ marks }: { marks: Mark[] }) {
+  // Smaller when there are many, or a tight group hides the fields under it.
+  const small = marks.length > 600 ? 2.2 : marks.length > 250 ? 2.8 : 3.4;
   return marks.map(({ pos, strong }, i) => {
-    const half = strong ? 7 : 4;
+    const half = strong ? 7 : small;
     return (
       <rect
-        key={i} x={pos.x - half} y={pos.y - half} width={half * 2} height={half * 2}
-        fill={strong ? '#efb94f' : '#fff'} stroke="#211a28" strokeWidth={strong ? 3.2 : 2}
+        key={i} x={pos.x - half} y={pos.y - half} width={half * 2} height={half * 2} fillOpacity={strong ? 1 : 0.8} strokeOpacity={strong ? 1 : 0.8}
+        fill={strong ? '#efb94f' : '#fff'} stroke="#211a28" strokeWidth={strong ? 3.2 : small / 2}
       />
     );
   });
+});
+
+const VIEW_BOX = `${-VIEW} ${-VIEW} ${VIEW * 2} ${VIEW * 2}`;
+
+/** The board with darts on it, to look at. */
+export function HitMap({ positions }: { positions: Position[] }) {
+  const marks = useMemo(() => positions.map((pos) => ({ pos, strong: false })), [positions]);
+  return (
+    <svg className="board still" viewBox={VIEW_BOX} role="img" aria-label={`Hit map, ${count(marks.length, 'dart')}`}>
+      <Face />
+      <Marks marks={marks} />
+    </svg>
+  );
 }
 
 /** Sits above the finger, with the exact point in the middle. */
@@ -64,7 +80,10 @@ function Magnifier({ at, label }: { at: Position; label: string }) {
       <clipPath id="lens"><circle cx={x} cy={y} r="62" /></clipPath>
       <circle cx={x} cy={y} r="65" fill="#2b2233" stroke="#f7e9cd" strokeWidth="4" />
       <g clipPath="url(#lens)">
-        <use href="#face" transform={`translate(${x} ${y}) scale(2.6) translate(${-at.x} ${-at.y})`} />
+        <g transform={`translate(${x} ${y}) scale(2.6) translate(${-at.x} ${-at.y})`}>
+          <use href="#face" />
+          <use href="#latest" />
+        </g>
       </g>
       <path d={cross} stroke="#000" strokeWidth="5" />
       <path d={cross} stroke="#fff" strokeWidth="2" />
@@ -76,6 +95,8 @@ function Magnifier({ at, label }: { at: Position; label: string }) {
 
 export function Board({ marks, onThrow }: { marks: Mark[]; onThrow: ((dart: Dart) => void) | null }) {
   const [aim, setAim] = useState<{ pointer: number; at: Position; dart: Dart | null } | null>(null);
+  const older = useMemo(() => marks.filter((m) => !m.strong), [marks]);
+  const latest = useMemo(() => marks.filter((m) => m.strong), [marks]);
 
   const read = (e: PointerEvent<SVGSVGElement>) => {
     const { left, top, width } = e.currentTarget.getBoundingClientRect();
@@ -86,7 +107,7 @@ export function Board({ marks, onThrow }: { marks: Mark[]; onThrow: ((dart: Dart
 
   return (
     <svg
-      className="board" viewBox={`${-VIEW} ${-VIEW} ${VIEW * 2} ${VIEW * 2}`} role="img"
+      className="board" viewBox={VIEW_BOX} role="img"
       aria-label="Dartboard. Press, drag and release to throw."
       onPointerDown={(e) => {
         if (!onThrow || aim || e.button !== 0) return;
@@ -105,10 +126,10 @@ export function Board({ marks, onThrow }: { marks: Mark[]; onThrow: ((dart: Dart
       onPointerCancel={() => setAim(null)}
       onContextMenu={(e) => e.preventDefault()}
     >
-      <g id="face">
-        <Face />
-        <Marks marks={marks} />
-      </g>
+      {/* The magnifier leaves out older darts: hundreds of them would hide the wires. */}
+      <g id="face"><Face /></g>
+      <Marks marks={older} />
+      <g id="latest"><Marks marks={latest} /></g>
       {/* No dart: the finger is off the board, and letting go cancels. */}
       {aim?.dart && <Magnifier at={aim.dart.pos!} label={fieldLabel(aim.dart.field)} />}
     </svg>

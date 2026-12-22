@@ -5,7 +5,13 @@ import { MAX_NAME, NameError } from '../db/repo.ts';
 import { navigate } from '../lib/router.ts';
 import { Letters } from './Lettering.tsx';
 
-export function Page({ title, back, children }: { title: string; back?: { label: string; to: string }; children: ReactNode }) {
+export function Page({ title, aside, back, children }: {
+  title: string;
+  /** Beside the title. */
+  aside?: string;
+  back?: { label: string; to: string };
+  children: ReactNode;
+}) {
   return (
     <div className="page">
       {back && (
@@ -13,7 +19,7 @@ export function Page({ title, back, children }: { title: string; back?: { label:
           <button type="button" className="text" onClick={() => navigate(back.to)}>‹ {back.label}</button>
         </div>
       )}
-      <h1><Letters text={title} size={4} /></h1>
+      <h1><Letters text={title} size={4} />{aside && <b>{aside}</b>}</h1>
       {children}
     </div>
   );

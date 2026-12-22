@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-22: Step 3, hit maps and statistics
+
+- **Hit map during a match:** the board shows every dart the player about to throw has thrown in the match, with their latest visit in yellow. Tap another player's score to see theirs. **Hits** in the bottom menu hides it. The magnifier leaves out older darts, so you still see where you aim.
+- **Result screen**, right after a match and for past matches: a hit map per player or for everyone, and statistics side by side.
+- **Player screen:** tap a name under Players for all their darts in one hit map, and their statistics for 501 or 301, single or double out. Rename and remove have moved to **Edit player** there.
+- **Statistics** (`app/src/stats/`): matches and legs won, average, first nine, highest visit, 100+, 140+, 180, highest checkout and best leg. Only finished matches count. Every number is defined in the spec, section 6.
+- Not yet: solo records and the ghost.
+
 ## 2026-12-22: Step 2, the board and the app
 
 - **The app:** a home screen, match setup, players, past matches, a simple result with rematch, and backup. Installs on the phone as "Darts" and works offline. On an iPhone, a browser tab shows how to install it.

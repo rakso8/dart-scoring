@@ -82,12 +82,41 @@ Source: WDF rules, 1995 edition, clause 4.01. A ring includes its outer edge.
 
 ## 5. Hit map
 
-- **During a match:** on the input board, can be hidden. Shows the player about to throw, with their own latest visit marked. Tap another player to see theirs.
-- **Afterwards:** per player, for one match or all matches.
+- **During a match:** on the input board. Shows every dart the player about to throw has thrown in the match, earlier legs too. Older darts are small and white, their latest visit is big and yellow.
+  - Tap another player's score to see theirs, with a frame around the score. The next dart or Undo goes back to the thrower.
+  - **Hits** in the bottom menu hides and shows it. It is on each time the match is opened. Hidden, only the visit on screen is drawn.
+  - The magnifier leaves out the older darts, so the wires stay visible. While a dart is being corrected, only its visit is drawn.
+- **Afterwards:** on the result screen and for past matches, per player or everyone together ("All"). On the player's own screen: all their past matches together, whatever the kind of game.
+- Abandoned matches are included. The match being played joins "all matches" when its result screen is closed or it is abandoned.
+- Misses outside the double ring are drawn. Darts from the number keys are not, and the text under the map says how many there are.
+- The squares get smaller above 250 and 600 darts, so a tight group doesn't hide the fields.
 
 ## 6. Statistics
 
-Per player, filtered by 501/301 and single/double out: matches and legs won, average, first-nine average, highest visit, number of 100+, 140+ and 180, highest checkout, best leg.
+Worked out in `src/stats/`. Shown in two places:
+
+- **For one match**, side by side per player, on the result screen and for past matches.
+- **Per player**, under Players, for one kind of game at a time: 501 or 301, single or double out. There is no "all" choice, because the numbers can't be compared between kinds. It opens on the kind played last.
+
+Only finished matches count. Abandoned, unfinished and deleted ones never do. An abandoned match shows its hit map and legs won, but no other numbers. A dash means there is no data.
+
+| Number | Meaning |
+|---|---|
+| Matches finished | Matches the numbers come from, solo included |
+| Matches won, legs won | Against others only, as "3 of 5". Solo doesn't count here |
+| Average | Points scored / darts counted × 3 (see "Counting darts"). Over several matches: all points / all darts, not the average of averages |
+| First nine | The same, for the first three visits of each leg |
+| Highest visit | Most points in one visit |
+| 100+ | Visits of 100 to 139 |
+| 140+ | Visits of 140 to 179 |
+| 180 | Visits of 180 |
+| Highest checkout | Most points left before a winning visit |
+| Best leg | Fewest darts in a leg won, solo included |
+
+- A bust visit scores 0 and counts as three darts, also in the first nine.
+- Darts marked "not thrown" score 0 and count.
+- A leg won within the first three visits counts only the darts thrown.
+- Legs the player lost count in everything except highest checkout and best leg.
 
 ## 7. Solo and records
 
@@ -115,4 +144,6 @@ Per player, filtered by 501/301 and single/double out: matches and legs won, ave
 
 Accepted 2026-12-22: direction C, Versus, in `design/mockups.html`: flat console colours, each score as an energy bar draining towards zero, block digits. The player throwing has the bigger number, which grows downwards: names and bars stay on one line, and nothing else moves when the turn changes. With 3 or 4 players, the thrower is on the left and the others are stacked in throwing order.
 
-Built in step 2, in the same style: home, players, past matches and backup. In a match to more than one leg, the number of legs won stands beside each name. The result screen shows only the winner and legs (solo: the number of darts) until step 3.
+Built in step 2, in the same style: home, players, past matches and backup. In a match to more than one leg, the number of legs won stands beside each name.
+
+Built in step 3: the result screen as in the mockup, with the legs won, 100+ and 140+ added to the table. The score beside the title has the winner first and is shown for two players (solo: the number of darts). With 3 or 4 players, the table shows the legs. Tapping a name under Players opens that player's hit map and statistics. Renaming and removing are under **Edit player** there.
